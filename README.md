@@ -18,8 +18,8 @@
 ### 1. 环境准备
 
 确保你的电脑已安装：
-- **Docker Desktop** (必须)
-- **Git** (用于版本控制)
+- **Docker Desktop** 
+- **Git** 
 
 ### 2. 项目启动
 
@@ -112,43 +112,23 @@ docker-compose -f docker-compose.local.yml exec django python manage.py collects
 
 # 进入 Django shell
 docker-compose -f docker-compose.local.yml exec django python manage.py shell
+
+# 重启
+docker-compose -f docker-compose.local.yml restart django
 ```
 
-## 🐛 常见问题解决
+### 项目特点
 
-### 1. psycopg2 编译错误
-**问题**: 在 Windows 上安装 psycopg2-binary 时出现编译错误
-**解决**: 使用 Docker 容器化环境，避免本地编译问题
+1. **用户认证系统** - 支持邮箱注册/登录
+2. **RESTful API** - 完整的API接口
+3. **异步任务** - Celery任务队列
+4. **邮件服务** - 集成Mailpit测试邮件
+5. **代码质量** - 集成Ruff、mypy等工具
+6. **容器化** - 完整的Docker支持
+7. **规范的初始化项目模版** 使用cookiecutter Django搭建的规范后端项目模版
 
-### 2. 环境变量未加载
-**问题**: 容器启动时提示环境变量未定义
-**解决**: 确保 `.envs/.local/.django` 文件包含所有必需的环境变量
 
-### 3. 时区设置错误
-**问题**: Django 启动时提示时区设置不正确
-**解决**: 将 `TIME_ZONE = "UTC-7"` 改为 `TIME_ZONE = "America/Edmonton"`
-
-### 4. 数据库连接失败
-**问题**: Django 无法连接到 PostgreSQL
-**解决**: 确保 PostgreSQL 容器正常启动，环境变量正确配置
-
-## 📚 学习建议
-
-### 对于初学者：
-
-1. **先理解项目结构**
-   - 熟悉 Django 的 MVT (Model-View-Template) 架构
-   - 了解 Docker 容器化的概念
-
-2. **从简单功能开始**
-   - 先查看现有的用户管理功能
-   - 学习 Django 的模型定义和视图编写
-
-3. **实践操作**
-   - 尝试创建新的 API 接口
-   - 学习使用 Django Admin 管理数据
-
-4. **参考文档**
+   **参考文档**
    - Django 官方文档: https://docs.djangoproject.com/
    - Docker 官方文档: https://docs.docker.com/
 
@@ -171,27 +151,6 @@ docker-compose -f docker-compose.local.yml exec django python manage.py shell
    ```bash
    docker-compose -f docker-compose.local.yml down
    ```
-
-## 📝 下一步学习
-
-1. **创建第一个 API 接口**
-2. **学习 Django 模型设计**
-3. **了解 Celery 异步任务**
-4. **学习用户认证系统**
-5. **掌握数据库操作**
-
-## 🎉 项目特色功能
-
-1. **用户认证系统** - 支持邮箱注册/登录
-2. **RESTful API** - 完整的API接口
-3. **异步任务** - Celery任务队列
-4. **邮件服务** - 集成Mailpit测试邮件
-5. **代码质量** - 集成Ruff、mypy等工具
-6. **容器化** - 完整的Docker支持
-
----
-
-### Docker
 
 ## 🔗 相关链接
 
