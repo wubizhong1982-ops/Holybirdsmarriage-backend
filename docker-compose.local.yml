@@ -35,10 +35,12 @@ services:
       - holy_marriage_backend_local_postgres_data_backups:/backups
     environment:
       - POSTGRES_DB=HolyMarriage
-      - POSTGRES_USER=root
-      - POSTGRES_PASSWORD=root
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
     env_file:
       - ./.envs/.local/.postgres
+    ports:
+      - "5434:5432"
 
   mailpit:
     image: docker.io/axllent/mailpit:latest

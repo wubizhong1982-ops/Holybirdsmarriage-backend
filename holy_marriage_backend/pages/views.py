@@ -1,0 +1,53 @@
+from rest_framework import viewsets, filters
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
+from django_filters.rest_framework import DjangoFilterBackend
+from .models import HomePage, ActivityPage, StaticPage, ContentModule
+from .serializers import (
+    HomePageSerializer, ActivityPageSerializer, 
+    StaticPageSerializer, ContentModuleSerializer
+)
+
+
+class HomePageViewSet(viewsets.ReadOnlyModelViewSet):
+    """首页API - 只读"""
+    queryset = HomePage.objects.live().public()
+    serializer_class = HomePageSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ['title', 'hero_title', 'hero_subtitle']
+    ordering_fields = ['first_published_at', 'last_published_at']
+    ordering = ['-first_published_at']
+
+
+class ActivityPageViewSet(viewsets.ReadOnlyModelViewSet):
+    """活动页面API - 只读"""
+    queryset = ActivityPage.objects.live().public()
+    serializer_class = ActivityPageSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['activity_type']
+    search_fields = ['title', 'summary', 'location']
+    ordering_fields = ['start_date', 'first_published_at']
+    ordering = ['-start_date']
+
+
+class StaticPageViewSet(viewsets.ReadOnlyModelViewSet):
+    """静态页面API - 只读"""
+    queryset = StaticPage.objects.live().public()
+    serializer_class = StaticPageSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ['title']
+    ordering_fields = ['first_published_at', 'last_published_at']
+    ordering = ['-first_published_at']
+
+
+class ContentModuleViewSet(viewsets.ReadOnlyModelViewSet):
+    """内容模块API - 只读"""
+    queryset = ContentModule.objects.filter(is_active=True)
+    serializer_class = ContentModuleSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ['title']
+    ordering_fields = ['created_at', 'updated_at']
+    ordering = ['-created_at']
