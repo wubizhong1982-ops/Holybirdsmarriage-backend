@@ -20,3 +20,4 @@ class Employees(models.Model):
 
     def __str__(self):
         return self.name or self.email
+

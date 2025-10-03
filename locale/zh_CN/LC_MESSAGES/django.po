@@ -1,0 +1,294 @@
+# Translations for the Holy Marriage Backend project
+# Copyright (C) 2025 Miya Li
+# Miya Li <miya-li@example.com>, 2025.
+# 
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: 0.1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2025-10-03 03:46+0000\n"
+"Language: zh-CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "English"
+msgstr ""
+
+msgid "Chinese (Simplified)"
+msgstr ""
+
+msgid "French"
+msgstr ""
+
+msgid "Sign In"
+msgstr "登录"
+
+msgid "My Profile"
+msgstr "我的个人资料"
+
+msgid "Sign Out"
+msgstr "退出登录"
+
+msgid "Sign Up"
+msgstr "注册"
+
+msgid "About Holy Marriage Backend"
+msgstr ""
+
+msgid "Welcome to our platform!"
+msgstr ""
+
+msgid ""
+"This is a demonstration of the multilingual capabilities of our Django "
+"application."
+msgstr ""
+
+msgid "Features"
+msgstr ""
+
+msgid "Multi-language support"
+msgstr ""
+
+msgid "User authentication"
+msgstr ""
+
+msgid "Content management"
+msgstr ""
+
+msgid "API endpoints"
+msgstr ""
+
+msgid "Supported Languages"
+msgstr ""
+
+msgid "Currently we support the following languages:"
+msgstr ""
+
+msgid "Use the language selector in the header to switch between languages."
+msgstr ""
+
+msgid "Personal info"
+msgstr "个人信息"
+
+msgid "Permissions"
+msgstr "权限"
+
+msgid "Important dates"
+msgstr "重要日期"
+
+msgid "Users"
+msgstr "用户"
+
+#, fuzzy
+#| msgid "This username has already been taken."
+msgid "This email has already been taken."
+msgstr "此用户名已被使用。"
+
+msgid "Name of User"
+msgstr "用户姓名"
+
+#, fuzzy
+#| msgid "E-mail Addresses"
+msgid "email address"
+msgstr "电子邮箱地址"
+
+msgid "Information successfully updated"
+msgstr "信息更新成功"
+
+#~ msgid "Account Inactive"
+#~ msgstr "账户未激活"
+
+#~ msgid "This account is inactive."
+#~ msgstr "此账户未激活。"
+
+#~ msgid "Account"
+#~ msgstr "账户"
+
+#~ msgid "The following e-mail addresses are associated with your account:"
+#~ msgstr "以下电子邮箱地址与您的账户关联："
+
+#~ msgid "Verified"
+#~ msgstr "已验证"
+
+#~ msgid "Unverified"
+#~ msgstr "未验证"
+
+#~ msgid "Primary"
+#~ msgstr "主要"
+
+#~ msgid "Make Primary"
+#~ msgstr "设为主要"
+
+#~ msgid "Re-send Verification"
+#~ msgstr "重新发送验证"
+
+#~ msgid "Remove"
+#~ msgstr "删除"
+
+#~ msgid "Warning:"
+#~ msgstr "警告："
+
+#~ msgid ""
+#~ "You currently do not have any e-mail address set up. You should really "
+#~ "add an e-mail address so you can receive notifications, reset your "
+#~ "password, etc."
+#~ msgstr ""
+#~ "您当前没有设置任何电子邮箱地址。您应该添加一个电子邮箱地址，以便接收通知、"
+#~ "重置密码等。"
+
+#~ msgid "Add E-mail Address"
+#~ msgstr "添加电子邮箱地址"
+
+#~ msgid "Add E-mail"
+#~ msgstr "添加邮箱"
+
+#~ msgid "Do you really want to remove the selected e-mail address?"
+#~ msgstr "您确定要删除选中的电子邮箱地址吗？"
+
+#~ msgid "Confirm E-mail Address"
+#~ msgstr "确认电子邮箱地址"
+
+#, python-format
+#~ msgid ""
+#~ "Please confirm that <a href=\"mailto:%(email)s\">%(email)s</a> is an e-"
+#~ "mail address for user %(user_display)s."
+#~ msgstr ""
+#~ "请确认 <a href=\"mailto:%(email)s\">%(email)s</a> 是用户 %(user_display)s "
+#~ "的电子邮箱地址。"
+
+#~ msgid "Confirm"
+#~ msgstr "确认"
+
+#, python-format
+#~ msgid ""
+#~ "This e-mail confirmation link expired or is invalid. Please <a "
+#~ "href=\"%(email_url)s\">issue a new e-mail confirmation request</a>."
+#~ msgstr ""
+#~ "此电子邮箱确认链接已过期或无效。请 <a href=\"%(email_url)s\">重新发送电子"
+#~ "邮箱确认请求</a>。"
+
+#~ msgid "Please sign in with one of your existing third party accounts:"
+#~ msgstr "请使用您现有的第三方账户之一登录："
+
+#, python-format
+#~ msgid ""
+#~ "Or, <a href=\"%(signup_url)s\">sign up</a> for a %(site_name)s account "
+#~ "and sign in below:"
+#~ msgstr ""
+#~ "或者，<a href=\"%(signup_url)s\">注册</a>一个 %(site_name)s 账户并在下方登"
+#~ "录："
+
+#~ msgid "or"
+#~ msgstr "或"
+
+#, python-format
+#~ msgid ""
+#~ "If you have not created an account yet, then please <a "
+#~ "href=\"%(signup_url)s\">sign up</a> first."
+#~ msgstr "如果您尚未创建账户，请先 <a href=\"%(signup_url)s\">注册</a>。"
+
+#~ msgid "Forgot Password?"
+#~ msgstr "忘记密码？"
+
+#~ msgid "Are you sure you want to sign out?"
+#~ msgstr "您确定要退出登录吗？"
+
+#~ msgid "Change Password"
+#~ msgstr "修改密码"
+
+#~ msgid "Password Reset"
+#~ msgstr "密码重置"
+
+#~ msgid ""
+#~ "Forgotten your password? Enter your e-mail address below, and we'll send "
+#~ "you an e-mail allowing you to reset it."
+#~ msgstr ""
+#~ "忘记密码了？请在下方输入您的电子邮箱地址，我们将向您发送一封允许您重置密码"
+#~ "的邮件。"
+
+#~ msgid "Reset My Password"
+#~ msgstr "重置我的密码"
+
+#~ msgid "Please contact us if you have any trouble resetting your password."
+#~ msgstr "如果您在重置密码时遇到任何问题，请联系我们。"
+
+#~ msgid ""
+#~ "We have sent you an e-mail. Please contact us if you do not receive it "
+#~ "within a few minutes."
+#~ msgstr "我们已向您发送了一封邮件。如果您在几分钟内没有收到，请联系我们。"
+
+#~ msgid "Bad Token"
+#~ msgstr "无效令牌"
+
+#, python-format
+#~ msgid ""
+#~ "The password reset link was invalid, possibly because it has already been "
+#~ "used.  Please request a <a href=\"%(passwd_reset_url)s\">new password "
+#~ "reset</a>."
+#~ msgstr ""
+#~ "密码重置链接无效，可能已被使用。请 <a href=\"%(passwd_reset_url)s\">重新请"
+#~ "求密码重置</a>。"
+
+#~ msgid "change password"
+#~ msgstr "修改密码"
+
+#~ msgid "Your password is now changed."
+#~ msgstr "您的密码已修改。"
+
+#~ msgid "Set Password"
+#~ msgstr "设置密码"
+
+#~ msgid "Signup"
+#~ msgstr "注册"
+
+#, python-format
+#~ msgid ""
+#~ "Already have an account? Then please <a href=\"%(login_url)s\">sign in</"
+#~ "a>."
+#~ msgstr "已有账户？请 <a href=\"%(login_url)s\">登录</a>。"
+
+#~ msgid "Sign Up Closed"
+#~ msgstr "注册已关闭"
+
+#~ msgid "We are sorry, but the sign up is currently closed."
+#~ msgstr "抱歉，注册功能目前处于关闭状态。"
+
+#~ msgid "Verify Your E-mail Address"
+#~ msgstr "验证您的电子邮箱地址"
+
+#~ msgid ""
+#~ "We have sent an e-mail to you for verification. Follow the link provided "
+#~ "to finalize the signup process. Please contact us if you do not receive "
+#~ "it within a few minutes."
+#~ msgstr ""
+#~ "我们已向您发送了一封验证邮件。请点击提供的链接完成注册过程。如果您在几分钟"
+#~ "内没有收到，请联系我们。"
+
+#~ msgid ""
+#~ "This part of the site requires us to verify that\n"
+#~ "you are who you claim to be. For this purpose, we require that you\n"
+#~ "verify ownership of your e-mail address. "
+#~ msgstr ""
+#~ "网站的这一部分需要我们验证\n"
+#~ "您就是您声称的那个人。为此，我们要求您\n"
+#~ "验证您电子邮箱地址的所有权。"
+
+#~ msgid ""
+#~ "We have sent an e-mail to you for\n"
+#~ "verification. Please click on the link inside this e-mail. Please\n"
+#~ "contact us if you do not receive it within a few minutes."
+#~ msgstr ""
+#~ "我们已向您发送了一封\n"
+#~ "验证邮件。请点击邮件中的链接。\n"
+#~ "如果您在几分钟内没有收到，请联系我们。"
+
+#, python-format
+#~ msgid ""
+#~ "<strong>Note:</strong> you can still <a href=\"%(email_url)s\">change "
+#~ "your e-mail address</a>."
+#~ msgstr ""
+#~ "<strong>注意：</strong>您仍然可以 <a href=\"%(email_url)s\">更改您的电子邮"
+#~ "箱地址</a>。"

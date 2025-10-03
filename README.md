@@ -74,6 +74,18 @@ holy_marriage_backend/
 └── manage.py                   # Django 管理脚本
 ```
 
+📋 访问地址
+主网站: http://localhost:8000
+Django Admin: http://localhost:8000/admin/
+API文档: http://localhost:8000/api/schema/swagger-ui/
+业务API: http://localhost:8000/api/business/
+用户API: http://localhost:8000/api/users/
+
+管理员登录信息
+用户名: globalyy2020@gmail.com
+密码: admin123
+登录地址: http://localhost:8000/admin/
+
 ## 🔧 常用命令
 
 ### Docker 相关命令

@@ -5,6 +5,7 @@ from .views import EmployeeViewSet
 router = DefaultRouter()
 router.register(r'employees', EmployeeViewSet)
 
+app_name = 'business'
 urlpatterns = [
     path('', include(router.urls)),
 ]

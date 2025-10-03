@@ -61,13 +61,37 @@ if env("USE_DOCKER") == "yes":
 
     hostname, _, ips = socket.gethostbyname_ex(socket.gethostname())
     INTERNAL_IPS += [".".join([*ip.split(".")[:-1], "1"]) for ip in ips]
-    # RunServerPlus
+    
+    # ==============================================================================
+    # Docker热重载配置区域
+    # ==============================================================================
+    # RunServerPlus热重载设置
     # ------------------------------------------------------------------------------
-    # This is a custom setting for RunServerPlus to fix reloader issue in Windows docker environment
-    # Werkzeug reloader type [auto, watchdog, or stat]
+    # 这些设置专门为Docker环境中的热重载功能配置
+    # 当USE_DOCKER=yes时生效，确保在容器环境中文件变化能被正确检测
+    
+    # 热重载检测器类型配置
+    # 选项: 'auto', 'watchdog', 'stat'
+    # 'stat' 模式在Docker环境中最稳定，特别适合Windows Docker环境
     RUNSERVERPLUS_POLLER_RELOADER_TYPE = 'stat'
-    # If you have CPU and IO load issues, you can increase this poller interval e.g) 5
+    
+    # 文件变化检测轮询间隔（秒）
+    # 较小的值提供更快的重载响应，但会增加CPU使用率
+    # 建议值：1-5秒，根据系统性能调整
     RUNSERVERPLUS_POLLER_RELOADER_INTERVAL = 1
+    
+    # 热重载监控的文件扩展名
+    # 指定哪些文件类型的变化会触发服务器重载
+    RUNSERVERPLUS_POLLER_RELOADER_EXTRA_FILES = [
+        '*.py', '*.html', '*.css', '*.js', '*.json', '*.yaml', '*.yml'
+    ]
+    
+    # 热重载排除目录
+    # 这些目录中的文件变化不会触发重载，提高性能
+    RUNSERVERPLUS_POLLER_RELOADER_EXCLUDE_DIRS = [
+        '.git', '__pycache__', 'node_modules', '.venv', 'venv', 
+        'staticfiles', 'media', 'logs'
+    ]
 
 # django-extensions
 # ------------------------------------------------------------------------------

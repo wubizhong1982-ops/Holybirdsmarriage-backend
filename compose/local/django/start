@@ -4,6 +4,13 @@ set -o errexit
 set -o pipefail
 set -o nounset
 
+# 热重载支持：使用runserver_plus命令启动Django开发服务器
+# runserver_plus提供自动重载功能，当代码文件发生变化时自动重启服务器
+# 配置位置：config/settings/local.py 中的 RUNSERVERPLUS_POLLER_RELOADER_TYPE 设置
 
 python manage.py migrate
+
+# 启动Django开发服务器，支持热重载
+# 使用runserver_plus而不是标准的runserver，因为它提供更好的热重载支持
+# 监听所有网络接口(0.0.0.0)以便Docker容器外部可以访问
 exec python manage.py runserver_plus 0.0.0.0:8000

@@ -8,3 +8,4 @@ class ContentModuleAdmin(admin.ModelAdmin):
     list_filter = ['is_active', 'created_at']
     search_fields = ['title']
     readonly_fields = ['created_at', 'updated_at']
+

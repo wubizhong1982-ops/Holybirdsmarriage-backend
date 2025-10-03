@@ -34,3 +34,4 @@ class StaticPageSerializer(serializers.ModelSerializer):
             'id', 'title', 'slug', 'content', 
             'first_published_at', 'last_published_at'
         ]
+

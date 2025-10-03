@@ -17,9 +17,18 @@ services:
     volumes:
       - /app/.venv
       - .:/app:z
+      # 热重载支持：挂载源代码目录，使容器内文件变化能实时反映
+      - ./holy_marriage_backend:/app/holy_marriage_backend:z
+      - ./config:/app/config:z
+      - ./manage.py:/app/manage.py:z
     env_file:
       - ./.envs/.local/.django
       - ./.envs/.local/.postgres
+    environment:
+      # 热重载环境变量配置
+      - USE_DOCKER=yes
+      - DJANGO_DEBUG=True
+      - DJANGO_DEVELOPMENT=True
     ports:
       - '8000:8000'
     command: /start
@@ -35,8 +44,8 @@ services:
       - holy_marriage_backend_local_postgres_data_backups:/backups
     environment:
       - POSTGRES_DB=HolyMarriage
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_USER=root
+      - POSTGRES_PASSWORD=password
     env_file:
       - ./.envs/.local/.postgres
     ports:

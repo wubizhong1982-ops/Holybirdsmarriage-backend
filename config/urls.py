@@ -12,10 +12,11 @@ from rest_framework.authtoken.views import obtain_auth_token
 from wagtail.admin import urls as wagtailadmin_urls
 from wagtail import urls as wagtail_urls
 from wagtail.documents import urls as wagtaildocs_urls
+from holy_marriage_backend.pages.views import HomeView
 
 urlpatterns = [
-    # 根路径直接跳转到登录页面
-    path("", RedirectView.as_view(url="/accounts/login/", permanent=False), name="home"),
+    # 根路径需要登录才能访问
+    path("", HomeView.as_view(), name="home"),
     path(
         "about/",
         TemplateView.as_view(template_name="pages/about.html"),

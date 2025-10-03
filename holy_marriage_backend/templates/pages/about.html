@@ -1,3 +1,40 @@
 {% extends "base.html" %}
 
-
+{% block content %}
+<div class="row">
+  <div class="col-lg-8">
+    <h1>关于圣婚后端系统</h1>
+    <p class="lead">欢迎使用我们的平台！</p>
+    <p>这是一个基于Django开发的圣婚管理系统后端平台。</p>
+    
+    <h2>功能特性</h2>
+    <ul>
+      <li>用户认证与管理</li>
+      <li>内容管理系统</li>
+      <li>API接口服务</li>
+      <li>数据管理</li>
+    </ul>
+    
+    <h2>技术栈</h2>
+    <ul>
+      <li>Django - Python Web框架</li>
+      <li>PostgreSQL - 数据库</li>
+      <li>Wagtail - 内容管理系统</li>
+      <li>Django REST Framework - API开发</li>
+    </ul>
+    
+    <p>系统采用中文界面，为用户提供便捷的管理体验。</p>
+    
+    <div class="alert alert-info mt-4">
+      <h4>🔥 热重载测试</h4>
+      <p>如果您能看到这个提示，说明Docker热重载功能正常工作！gfdgdf</p>
+      <p>如果您能看到这个提示，说明Docker热重载功能正常工作！gfdgdf</p>
+      <p>当前时间: <span id="current-time"></span></p>
+    </div>
+    
+    <script>
+      document.getElementById('current-time').textContent = new Date().toLocaleString('zh-CN');
+    </script>
+  </div>
+</div>
+{% endblock content %}

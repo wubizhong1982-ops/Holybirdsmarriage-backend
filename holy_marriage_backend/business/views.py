@@ -15,3 +15,4 @@ class EmployeeViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['name', 'email']
     ordering_fields = ['created_at', 'name']
     ordering = ['name']
+

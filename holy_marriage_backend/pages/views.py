@@ -1,11 +1,18 @@
 from rest_framework import viewsets, filters
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from django_filters.rest_framework import DjangoFilterBackend
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.views.generic import TemplateView
 from .models import HomePage, ActivityPage, StaticPage, ContentModule
 from .serializers import (
     HomePageSerializer, ActivityPageSerializer, 
     StaticPageSerializer, ContentModuleSerializer
 )
+
+
+class HomeView(LoginRequiredMixin, TemplateView):
+    """需要登录的首页视图"""
+    template_name = "pages/home.html"
 
 
 class HomePageViewSet(viewsets.ReadOnlyModelViewSet):
@@ -51,3 +58,4 @@ class ContentModuleViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['title']
     ordering_fields = ['created_at', 'updated_at']
     ordering = ['-created_at']
+
