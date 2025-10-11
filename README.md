@@ -12,6 +12,7 @@
 - **容器化**: Docker + Docker Compose
 - **API**: Django REST Framework
 - **认证**: django-allauth
+- **搭建模块化页面**基于wagtail系统生成自定义的模块化页面
 
 ## 🚀 快速启动指南
 
@@ -77,9 +78,23 @@ holy_marriage_backend/
 📋 访问地址
 主网站: http://localhost:8000
 Django Admin: http://localhost:8000/admin/
+Wagtail CMS管理: http://localhost:8000/cms/
 API文档: http://localhost:8000/api/schema/swagger-ui/
 业务API: http://localhost:8000/api/business/
 用户API: http://localhost:8000/api/users/
+页面API: http://localhost:8000/api/pages/
+  - 首页API: http://localhost:8000/api/pages/homepage/
+  - 活动页面API: http://localhost:8000/api/pages/activities/
+  - 静态页面API: http://localhost:8000/api/pages/static-pages/
+  - 内容模块API: http://localhost:8000/api/pages/content-modules/
+
+📄 页面访问路径
+- 首页: http://localhost:8000/
+- 关于页面: http://localhost:8000/about/
+- Wagtail页面: http://localhost:8000/[页面slug]/
+  - 活动页面: http://localhost:8000/activities/[活动slug]/
+  - 静态页面: http://localhost:8000/[静态页面slug]/
+
 
 管理员登录信息
 用户名: globalyy2020@gmail.com
@@ -136,7 +151,7 @@ docker-compose -f docker-compose.local.yml restart django
 3. **异步任务** - Celery任务队列
 4. **邮件服务** - 集成Mailpit测试邮件
 5. **代码质量** - 集成Ruff、mypy等工具
-6. **容器化** - 完整的Docker支持
+6. **容器化** - 完整的Docker支持，包含热重载的本地开发环境
 7. **规范的初始化项目模版** 使用cookiecutter Django搭建的规范后端项目模版
 
 

@@ -27,6 +27,7 @@ class UserAdmin(auth_admin.UserAdmin):
             {
                 "fields": (
                     "is_active",
+                    "is_admin_approved",
                     "is_staff",
                     "is_superuser",
                     "groups",
@@ -36,8 +37,9 @@ class UserAdmin(auth_admin.UserAdmin):
         ),
         (_("Important dates"), {"fields": ("last_login", "date_joined")}),
     )
-    list_display = ["email", "name", "is_superuser"]
-    search_fields = ["name"]
+    list_display = ["email", "name", "is_admin_approved", "is_staff", "is_superuser", "is_active"]
+    list_filter = ["is_active", "is_admin_approved", "is_staff", "is_superuser", "date_joined"]
+    search_fields = ["name", "email"]
     ordering = ["id"]
     add_fieldsets = (
         (
@@ -48,3 +50,17 @@ class UserAdmin(auth_admin.UserAdmin):
             },
         ),
     )
+    
+    def approve_user(self, request, queryset):
+        """Approve selected users and set is_staff=True"""
+        updated = queryset.update(is_admin_approved=True, is_staff=True)
+        self.message_user(request, f"{updated} users were successfully approved.")
+    approve_user.short_description = "Approve selected users"
+    
+    def reject_user(self, request, queryset):
+        """Reject selected users"""
+        updated = queryset.update(is_admin_approved=False, is_staff=False)
+        self.message_user(request, f"{updated} users were rejected.")
+    reject_user.short_description = "Reject selected users"
+    
+    actions = [approve_user, reject_user]

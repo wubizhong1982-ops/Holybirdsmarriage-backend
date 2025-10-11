@@ -1,0 +1,105 @@
+{% extends "allauth/layouts/entrance.html" %}
+{% load i18n %}
+
+{% block content %}
+<div class="card">
+    <div class="card-body">
+        <h2 class="card-title text-center mb-4">{% trans "Sign In" %}</h2>
+        
+        {% if form.errors %}
+            <div class="alert alert-danger" role="alert">
+                {% for field, errors in form.errors.items %}
+                    {% for error in errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'account_login' %}" id="login-form">
+            {% csrf_token %}
+            
+            <div class="mb-3">
+                <label for="{{ form.login.id_for_label }}" class="form-label">{% trans "Email" %}</label>
+                {{ form.login }}
+            </div>
+            
+            <div class="mb-3">
+                <label for="{{ form.password.id_for_label }}" class="form-label">{% trans "Password" %}</label>
+                {{ form.password }}
+            </div>
+            
+            {% if form.remember %}
+            <div class="mb-3 form-check">
+                {{ form.remember }}
+                <label class="form-check-label" for="{{ form.remember.id_for_label }}">
+                    {% trans "Remember Me" %}
+                </label>
+            </div>
+            {% endif %}
+            
+            <div class="d-grid">
+                <button type="submit" class="btn btn-primary">{% trans "Sign In" %}</button>
+            </div>
+        </form>
+        
+        <div class="text-center mt-3">
+            <a href="{% url 'account_reset_password' %}">{% trans "Forgot Password?" %}</a>
+        </div>
+    </div>
+</div>
+
+<!-- Bootstrap Modal for Admin Approval Error -->
+<div class="modal fade" id="adminApprovalModal" tabindex="-1" aria-labelledby="adminApprovalModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="adminApprovalModalLabel">
+                    <i class="fas fa-exclamation-triangle text-warning me-2"></i>
+                    {% trans "Account Pending Approval" %}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning" role="alert">
+                    <h6 class="alert-heading">{% trans "Your account is pending admin approval" %}</h6>
+                    <p class="mb-0">
+                        {% trans "Your account has been created but is waiting for administrator approval. Please contact an administrator or try again later." %}
+                    </p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    {% trans "Close" %}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_body %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Check for admin approval error message
+    {% if messages %}
+        {% for message in messages %}
+            {% if message == 'admin_approval_required' %}
+                // Show the modal
+                var modal = new bootstrap.Modal(document.getElementById('adminApprovalModal'));
+                modal.show();
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+    
+    // Handle form submission to prevent page reload on error
+    document.getElementById('login-form').addEventListener('submit', function(e) {
+        // Clear previous error messages
+        var errorAlerts = document.querySelectorAll('.alert-danger');
+        errorAlerts.forEach(function(alert) {
+            alert.remove();
+        });
+    });
+});
+</script>
+{% endblock %}

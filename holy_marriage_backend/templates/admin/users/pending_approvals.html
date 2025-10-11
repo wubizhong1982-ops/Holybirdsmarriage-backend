@@ -1,0 +1,53 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls static admin_modify %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">{% trans 'Home' %}</a>
+&rsaquo; <a href="{% url 'admin:users_user_changelist' %}">{% trans 'Users' %}</a>
+&rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+
+{% if pending_users %}
+    <div class="results">
+        <table id="result_list">
+            <thead>
+                <tr>
+                    <th scope="col">Email</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Date Joined</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in pending_users %}
+                <tr class="{% cycle 'row1' 'row2' %}">
+                    <td>{{ user.email }}</td>
+                    <td>{{ user.name|default:"-" }}</td>
+                    <td>{{ user.date_joined|date:"Y-m-d H:i" }}</td>
+                    <td>
+                        <a href="{% url 'admin:users_user_change' user.pk %}" class="viewlink">View/Edit</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    <p class="paginator">
+        {{ pending_users|length }} user{{ pending_users|length|pluralize }} pending approval
+    </p>
+{% else %}
+    <p>No users pending approval.</p>
+{% endif %}
+
+<div class="submit-row">
+    <a href="{% url 'admin:users_user_changelist' %}?is_admin_approved__exact=0" class="default">View all pending users in admin</a>
+</div>
+{% endblock %}

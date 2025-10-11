@@ -127,6 +127,7 @@ MIGRATION_MODULES = {"sites": "holy_marriage_backend.contrib.sites.migrations"}
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#authentication-backends
 AUTHENTICATION_BACKENDS = [
+    "holy_marriage_backend.users.backends.AdminApprovalBackend",
     "django.contrib.auth.backends.ModelBackend",
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
@@ -300,11 +301,14 @@ ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 # https://docs.allauth.org/en/latest/account/configuration.html
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 # https://docs.allauth.org/en/latest/account/configuration.html
-ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+ACCOUNT_EMAIL_VERIFICATION = "none"  # Disable email verification, use admin approval instead
 # https://docs.allauth.org/en/latest/account/configuration.html
 ACCOUNT_ADAPTER = "holy_marriage_backend.users.adapters.AccountAdapter"
 # https://docs.allauth.org/en/latest/account/forms.html
-ACCOUNT_FORMS = {"signup": "holy_marriage_backend.users.forms.UserSignupForm"}
+ACCOUNT_FORMS = {
+    "signup": "holy_marriage_backend.users.forms.UserSignupForm",
+    "login": "holy_marriage_backend.users.forms.CustomLoginForm"
+}
 # https://docs.allauth.org/en/latest/socialaccount/configuration.html
 SOCIALACCOUNT_ADAPTER = "holy_marriage_backend.users.adapters.SocialAccountAdapter"
 # https://docs.allauth.org/en/latest/socialaccount/configuration.html

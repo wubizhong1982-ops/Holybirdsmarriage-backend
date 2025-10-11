@@ -50,14 +50,6 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
-                    "is_staff",
-                    models.BooleanField(
-                        default=False,
-                        help_text="Designates whether the user can log into this admin site.",
-                        verbose_name="staff status",
-                    ),
-                ),
-                (
                     "is_active",
                     models.BooleanField(
                         default=True,
@@ -75,6 +67,18 @@ class Migration(migrations.Migration):
                     "name",
                     models.CharField(
                         blank=True, max_length=255, verbose_name="Name of User",
+                    ),
+                ),
+                (
+                    "created_at",
+                    models.DateTimeField(
+                        auto_now_add=True, verbose_name="Created at",
+                    ),
+                ),
+                (
+                    "updated_at",
+                    models.DateTimeField(
+                        auto_now=True, verbose_name="Updated at",
                     ),
                 ),
                 (
@@ -103,7 +107,7 @@ class Migration(migrations.Migration):
             options={
                 "verbose_name": "user",
                 "verbose_name_plural": "users",
-                "abstract": False,
+                "db_table": "users",
             },
             managers=[
                 ("objects", holy_marriage_backend.users.models.UserManager()),

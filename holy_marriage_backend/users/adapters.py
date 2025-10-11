@@ -5,6 +5,8 @@ import typing
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.conf import settings
+from django.contrib import messages
+from django.utils.translation import gettext_lazy as _
 
 if typing.TYPE_CHECKING:
     from allauth.socialaccount.models import SocialLogin
@@ -16,6 +18,21 @@ if typing.TYPE_CHECKING:
 class AccountAdapter(DefaultAccountAdapter):
     def is_open_for_signup(self, request: HttpRequest) -> bool:
         return getattr(settings, "ACCOUNT_ALLOW_REGISTRATION", True)
+    
+    def save_user(self, request, user, form, commit=True):
+        """
+        Saves a new `User` instance using information provided in the
+        signup form.
+        """
+        from .models import User
+        
+        user = super().save_user(request, user, form, commit=False)
+        # Set is_admin_approved to False for new users
+        user.is_admin_approved = False
+        if commit:
+            user.save()
+        return user
+    
 
 
 class SocialAccountAdapter(DefaultSocialAccountAdapter):

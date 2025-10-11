@@ -30,6 +30,8 @@ urlpatterns = [
     # User management
     path("users/", include("holy_marriage_backend.users.urls", namespace="users")),
     path("accounts/", include("allauth.urls")),
+    # Wagtail pages
+    path("", include(wagtail_urls)),
     # Your stuff: custom urls includes go here
     # ...
     # Media files
