@@ -72,6 +72,8 @@ class CustomLoginForm(LoginForm):
         from django.contrib import messages
         from django.http import HttpResponseRedirect
         from django.urls import reverse
+
+        redirect_url=reverse('home')
         
         # Get the user from the form data
         email = self.cleaned_data.get('login')
