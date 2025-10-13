@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% load wagtailcore_tags wagtailimages_tags %}
+
+{% block title %}{{ page.title }} - Holy Marriage{% endblock %}
+
+{% block bodyclass %}static-page{% endblock %}
+
+{% block body %}
+<!-- 静态页面专用导航栏 -->
+<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top">
+    <div class="container px-5 px-lg-20">
+        <div class="d-flex w-100 align-items-center">
+            <!-- 返回按钮 -->
+            <a href="javascript:history.back()" class="btn btn-outline-primary btn-sm me-3">
+                <i class="fas fa-arrow-left me-1"></i>
+                返回
+            </a>
+            
+            <!-- 页面标题 -->
+            <h1 class="navbar-brand mb-0 flex-grow-1 text-center text-truncate">
+                {{ page.title }}
+            </h1>
+        </div>
+    </div>
+</nav>
+
+<!-- 页面内容 -->
+<div class="static-content">
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-dismissible {% if message.tags %}alert-{{ message.tags }}{% endif %}">
+                {{ message }}
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="alert"
+                        aria-label="Close"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+    
+    {% block main %}
+        {% block content %}
+            <!-- Hero区域 -->
+            <div class="position-relative overflow-hidden" style="height: 60vh; min-height: 400px;">
+                {% if page.cover_image %}
+                    {% image page.cover_image original as cover_img %}
+                    <img src="{{ cover_img.url }}" 
+                         alt="{{ page.title }}" 
+                         class="position-absolute top-0 start-0 w-100 h-100" 
+                         style="object-fit: cover; object-position: center;"
+                         onerror="console.error('图片加载失败:', this.src); this.style.display='none';">
+                {% else %}
+                    <!-- 默认背景 -->
+                    <div class="position-absolute top-0 start-0 w-100 h-100 bg-gradient-primary"></div>
+                {% endif %}
+                
+                <!-- 内容 -->
+                <div class="position-relative bg-black d-flex align-items-center justify-content-center h-100 bg-opacity-50">
+                    <div class="text-center text-white px-3">
+                        <h1 class="display-4 fw-bold mb-3">{{ page.title }}</h1>
+                        {% if page.summary %}
+                            <p class="lead mb-0 fs-4 fw-light bg-black bg-opacity-90">{{ page.summary }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- 模块化内容区域 -->
+            <div class="container my-5">
+                {% for block in page.content %}
+                    <div class="col-12">
+                        {% if block.block_type == 'text_block' %}
+                            <div class="card border-0">
+                                <div class="card-body p-4">
+                                    <div class="text-{{ block.value.alignment }} fs-{{ block.value.font_size|default:'medium' }}">
+                                        {{ block.value.text|richtext }}
+                                    </div>
+                                </div>
+                            </div>
+                        
+                        {% elif block.block_type == 'image_block' %}
+                            <div class="text-center text-center">
+                                {% image block.value.image width-800 as img %}
+                                <div class="card border-0 overflow-hidden d-flex align-items-center justify-content-center">
+                                    <img src="{{ img.url }}" 
+                                         alt="{{ block.value.caption|default:block.value.image.title }}" 
+                                         class="img-fluid"
+                                         style="max-width: {{ block.value.width_percentage }}%;">
+                                    {% if block.value.caption %}
+                                        <div class="card-body">
+                                            <p class="card-text text-muted fst-italic mb-0">{{ block.value.caption }}</p>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        
+                        {% elif block.block_type == 'heading' %}
+                            <div class="text-center">
+                                <h2 class="display-6 fw-bold text-primary mb-4">{{ block.value }}</h2>
+                            </div>
+                        
+                        {% elif block.block_type == 'image' %}
+                            <div class="text-center d-flex align-items-center justify-content-center">
+                                {% image block.value width-800 as img %}
+                                <img src="{{ img.url }}" alt="{{ block.value.title }}" class="img-fluid">
+                            </div>
+                        
+                        {% elif block.block_type == 'document' %}
+                            <div class="text-center">
+                                <a href="{{ block.value.url }}" class="btn btn-primary btn-lg px-4 py-3" target="_blank">
+                                    <i class="fas fa-download me-2"></i>下载文档
+                                </a>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endblock content %}
+    {% endblock main %}
+</div>
+{% endblock %}
+
+{% block css %}
+{{ block.super }}
+<!-- Animate.css for animations -->
+<link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet" />
+<style>
+/* 静态页面专用样式 - 最小化自定义CSS，主要使用Bootstrap */
+
+/* 自定义渐变背景 */
+.bg-gradient-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+/* 卡片悬浮效果 */
+.hover-lift {
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.hover-lift:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
+}
+
+/* 文字大小映射到Bootstrap类 */
+.fs-small { font-size: 0.875rem !important; }
+.fs-medium { font-size: 1rem !important; }
+.fs-large { font-size: 1.125rem !important; }
+.fs-xlarge { font-size: 1.5rem !important; }
+.fs-xxlarge { font-size: 2rem !important; }
+
+/* 移动端优化 */
+@media (max-width: 768px) {
+    .navbar-brand {
+        font-size: 1.25rem;
+    }
+    
+    .position-relative[style*="height: 60vh"] {
+        height: 50vh !important;
+        min-height: 300px !important;
+    }
+    
+    /* 在小屏幕上强制模块化内容的图片宽度为100% */
+    .container .card img[style*="max-width"] {
+        max-width: 100% !important;
+    }
+    
+    .container .text-center img.img-fluid {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+}
+</style>
+{% endblock %}
+
+{% block inline_javascript %}
+<script>
+// 使用Bootstrap动画和交互效果
+document.addEventListener('DOMContentLoaded', function() {
+    // 为卡片添加滚动进入动画
+    const cards = document.querySelectorAll('.card');
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('animate__animated', 'animate__fadeInUp');
+            }
+        });
+    }, {
+        threshold: 0.1,
+        rootMargin: '0px 0px -50px 0px'
+    });
+    
+    cards.forEach(card => {
+        observer.observe(card);
+    });
+    
+    // 为返回按钮添加点击效果
+    const backBtn = document.querySelector('.btn-outline-primary');
+    if (backBtn) {
+        backBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            this.classList.add('animate__animated', 'animate__pulse');
+            setTimeout(() => {
+                history.back();
+            }, 200);
+        });
+    }
+});
+</script>
+{% endblock %}

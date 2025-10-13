@@ -12,6 +12,19 @@ from wagtail.images.blocks import ImageChooserBlock
 from wagtail.documents.blocks import DocumentChooserBlock
 from wagtail.admin.panels import FieldPanel, MultiFieldPanel, TabbedInterface, ObjectList
 from wagtail.images.models import Image
+# 暂时注释掉workflow相关代码，先实现基本的权限控制
+# from wagtail.models import WorkflowMixin
+# from wagtail.workflows import Workflow, Task
+
+
+# class SuperuserApprovalTask(Task):
+#     """需要superuser审批的任务"""
+#     
+#     def user_can_approve(self, user):
+#         return user.is_superuser
+#     
+#     def user_can_cancel(self, user):
+#         return user.is_superuser
 
 
 class TextBlock(StructBlock):
@@ -47,15 +60,7 @@ class ImageBlock(StructBlock):
     """图片块"""
     image = ImageChooserBlock(label="选择图片")
     caption = CharBlock(required=False, label="图片说明")
-    alignment = ChoiceBlock(
-        choices=[
-            ('left', '左对齐'),
-            ('center', '居中'),
-            ('right', '右对齐'),
-        ],
-        default='center',
-        label="对齐方式"
-    )
+    # 移除 alignment 字段
     width_percentage = IntegerBlock(
         min_value=10,
         max_value=100,
@@ -103,6 +108,20 @@ class HomePage(Page):
         FieldPanel('hero_image'),
         FieldPanel('body'),
     ]
+
+    def can_publish(self, user):
+        """只有superuser才能发布页面"""
+        return user.is_superuser
+    
+    def can_unpublish(self, user):
+        """只有superuser才能取消发布页面"""
+        return user.is_superuser
+
+    class Meta:
+        permissions = [
+            ("can_publish_homepage", "Can publish home pages"),
+            ("can_unpublish_homepage", "Can unpublish home pages"),
+        ]
 
 
 class ActivityPage(Page):
@@ -153,7 +172,6 @@ class ActivityPage(Page):
         ('text_block', TextBlock()),
         ('image_block', ImageBlock()),
         ('heading', CharBlock(form_classname="title", label="标题")),
-        ('paragraph', RichTextBlock(label="段落")),
         ('image', ImageChooserBlock(label="图片")),
         ('document', DocumentChooserBlock(label="文档")),
     ], use_json_field=True, blank=True, verbose_name="页面内容")
@@ -188,9 +206,27 @@ class ActivityPage(Page):
         ObjectList(Page.settings_panels, heading="设置"),
     ])
 
+    # workflow = Workflow(
+    #     name="Superuser Approval Workflow",
+    #     active=True,
+    #     tasks=[SuperuserApprovalTask(name="superuser_approval")]
+    # )
+
+    def can_publish(self, user):
+        """只有superuser才能发布页面"""
+        return user.is_superuser
+    
+    def can_unpublish(self, user):
+        """只有superuser才能取消发布页面"""
+        return user.is_superuser
+
     class Meta:
         verbose_name = "活动页面"
         verbose_name_plural = "活动页面"
+        permissions = [
+            ("can_publish_activitypage", "Can publish activity pages"),
+            ("can_unpublish_activitypage", "Can unpublish activity pages"),
+        ]
     
     template = "pages/activity_page.html"
 
@@ -213,13 +249,61 @@ class ActivityPage(Page):
 
 class StaticPage(Page):
     """Static page model"""
-    body = StreamField([
-        ('heading', CharBlock(form_classname="title")),
-        ('paragraph', RichTextBlock()),
-        ('image', ImageChooserBlock()),
-        ('document', DocumentChooserBlock()),
-    ], use_json_field=True)
+    # 添加封面图片字段
+    cover_image = models.ForeignKey(
+        Image,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+        verbose_name="封面图片"
+    )
+    
+    # 模块化内容
+    content = StreamField([
+        ('text_block', TextBlock()),
+        ('image_block', ImageBlock()),
+        ('heading', CharBlock(form_classname="title", label="标题")),
+        ('image', ImageChooserBlock(label="图片")),
+        ('document', DocumentChooserBlock(label="文档")),
+    ], use_json_field=True, blank=True, verbose_name="页面内容")
+    
+    # 摘要（用于列表显示）
+    summary = models.TextField(
+        max_length=500, 
+        blank=True, 
+        verbose_name="页面摘要"
+    )
 
-    content_panels = Page.content_panels + [
-        FieldPanel('body'),
-    ]
+    # 自定义编辑界面，隐藏slug字段
+    edit_handler = TabbedInterface([
+        ObjectList([
+            FieldPanel('title'),
+            FieldPanel('cover_image'),
+            FieldPanel('summary'),
+            FieldPanel('content'),
+        ], heading="内容"),
+        ObjectList([
+            FieldPanel('seo_title'),
+            FieldPanel('search_description'),
+        ], heading="推广"),
+        ObjectList(Page.settings_panels, heading="设置"),
+    ])
+
+    def can_publish(self, user):
+        """只有superuser才能发布页面"""
+        return user.is_superuser
+
+    class Meta:
+        verbose_name = "静态页面"
+        verbose_name_plural = "静态页面"
+        permissions = [
+            ("can_publish_staticpage", "Can publish static pages"),
+            ("can_unpublish_staticpage", "Can unpublish static pages"),
+        ]
+    
+    template = "pages/static_page.html"
+
+    def __str__(self):
+        return self.title
+
