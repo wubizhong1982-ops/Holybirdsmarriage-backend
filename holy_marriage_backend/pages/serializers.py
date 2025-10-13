@@ -13,7 +13,7 @@ class HomePageSerializer(serializers.ModelSerializer):
         model = HomePage
         fields = [
             'id', 'title', 'slug', 'hero_title', 'hero_subtitle', 
-            'hero_image', 'content', 'first_published_at', 'last_published_at'
+            'hero_image', 'body', 'first_published_at', 'last_published_at'
         ]
 
 
@@ -31,7 +31,7 @@ class StaticPageSerializer(serializers.ModelSerializer):
     class Meta:
         model = StaticPage
         fields = [
-            'id', 'title', 'slug', 'content', 
+            'id', 'title', 'slug', 'body', 
             'first_published_at', 'last_published_at'
         ]
 

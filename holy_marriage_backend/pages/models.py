@@ -1,11 +1,71 @@
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
+import uuid
 from wagtail.models import Page
 from wagtail.fields import RichTextField, StreamField
-from wagtail.blocks import CharBlock, RichTextBlock
+from wagtail.blocks import (
+    CharBlock, RichTextBlock, StructBlock, 
+    ChoiceBlock, IntegerBlock, TextBlock
+)
 from wagtail.images.blocks import ImageChooserBlock
 from wagtail.documents.blocks import DocumentChooserBlock
-from wagtail.admin.panels import FieldPanel, MultiFieldPanel
+from wagtail.admin.panels import FieldPanel, MultiFieldPanel, TabbedInterface, ObjectList
 from wagtail.images.models import Image
+
+
+class TextBlock(StructBlock):
+    """可自定义文字大小的文本块"""
+    text = RichTextBlock(label="文本内容")
+    font_size = ChoiceBlock(
+        choices=[
+            ('small', '小号 (14px)'),
+            ('medium', '中号 (16px)'),
+            ('large', '大号 (18px)'),
+            ('xlarge', '特大号 (24px)'),
+            ('xxlarge', '超大号 (32px)'),
+        ],
+        default='medium',
+        label="文字大小"
+    )
+    alignment = ChoiceBlock(
+        choices=[
+            ('left', '左对齐'),
+            ('center', '居中'),
+            ('right', '右对齐'),
+        ],
+        default='left',
+        label="对齐方式"
+    )
+
+    class Meta:
+        icon = 'pilcrow'
+        label = '文本块'
+
+
+class ImageBlock(StructBlock):
+    """图片块"""
+    image = ImageChooserBlock(label="选择图片")
+    caption = CharBlock(required=False, label="图片说明")
+    alignment = ChoiceBlock(
+        choices=[
+            ('left', '左对齐'),
+            ('center', '居中'),
+            ('right', '右对齐'),
+        ],
+        default='center',
+        label="对齐方式"
+    )
+    width_percentage = IntegerBlock(
+        min_value=10,
+        max_value=100,
+        default=100,
+        label="宽度百分比"
+    )
+
+    class Meta:
+        icon = 'image'
+        label = '图片块'
 
 
 class ContentModule(models.Model):
@@ -46,28 +106,109 @@ class HomePage(Page):
 
 
 class ActivityPage(Page):
-    """Activity page model"""
-    date = models.DateTimeField()
-    location = models.CharField(max_length=255)
-    description = RichTextField()
-    gallery = StreamField([
-        ('image', ImageChooserBlock())
-    ], blank=True, use_json_field=True)
-    featured_image = models.ForeignKey(
+    """活动页面模型 - 支持模块化内容"""
+    # 活动ID（自动生成）
+    activity_id = models.CharField(
+        max_length=100,
+        unique=True,
+        blank=True,
+        verbose_name="活动ID"
+    )
+    
+    # 基本信息
+    activity_type = models.CharField(
+        max_length=50,
+        choices=[
+            ('past', '往期活动'),
+            ('future', '精彩活动'),
+        ],
+        default='future',
+        verbose_name="活动类型"
+    )
+    
+    # 活动详情
+    start_date = models.DateTimeField(null=True, blank=True, verbose_name="开始时间")
+    end_date = models.DateTimeField(null=True, blank=True, verbose_name="结束时间")
+    location = models.CharField(max_length=255, blank=True, verbose_name="地点")
+    cost = models.DecimalField(
+        max_digits=10, 
+        decimal_places=2, 
+        null=True, 
+        blank=True,
+        verbose_name="费用"
+    )
+    
+    # 封面图片
+    cover_image = models.ForeignKey(
         Image,
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
-        related_name='+'
+        related_name='+',
+        verbose_name="封面图片"
+    )
+    
+    # 模块化内容
+    content = StreamField([
+        ('text_block', TextBlock()),
+        ('image_block', ImageBlock()),
+        ('heading', CharBlock(form_classname="title", label="标题")),
+        ('paragraph', RichTextBlock(label="段落")),
+        ('image', ImageChooserBlock(label="图片")),
+        ('document', DocumentChooserBlock(label="文档")),
+    ], use_json_field=True, blank=True, verbose_name="页面内容")
+    
+    # 摘要（用于列表显示）
+    summary = models.TextField(
+        max_length=500, 
+        blank=True, 
+        verbose_name="活动摘要"
     )
 
-    content_panels = Page.content_panels + [
-        FieldPanel('date'),
-        FieldPanel('location'),
-        FieldPanel('description'),
-        FieldPanel('featured_image'),
-        FieldPanel('gallery'),
-    ]
+    # 自定义编辑界面，隐藏slug字段
+    edit_handler = TabbedInterface([
+        ObjectList([
+            FieldPanel('title'),
+            FieldPanel('activity_id', read_only=True),  # 只读显示activity_id
+            MultiFieldPanel([
+                FieldPanel('activity_type'),
+                FieldPanel('start_date'),
+                FieldPanel('end_date'),
+                FieldPanel('location'),
+                FieldPanel('cost'),
+            ], heading="活动信息"),
+            FieldPanel('cover_image'),
+            FieldPanel('summary'),
+            FieldPanel('content'),
+        ], heading="内容"),
+        ObjectList([
+            FieldPanel('seo_title'),
+            FieldPanel('search_description'),
+        ], heading="推广"),
+        ObjectList(Page.settings_panels, heading="设置"),
+    ])
+
+    class Meta:
+        verbose_name = "活动页面"
+        verbose_name_plural = "活动页面"
+    
+    template = "pages/activity_page.html"
+
+    def save(self, *args, **kwargs):
+        # 如果是新创建的页面且没有activity_id，则生成一个
+        if not self.activity_id:
+            # 生成基于时间戳和UUID的唯一ID
+            timestamp = timezone.now().strftime('%Y%m%d%H%M%S')
+            unique_id = str(uuid.uuid4())[:8]
+            self.activity_id = f"ACT_{timestamp}_{unique_id}"
+        
+        # 将activity_id设置为slug
+        self.slug = self.activity_id
+        
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.title
 
 
 class StaticPage(Page):
