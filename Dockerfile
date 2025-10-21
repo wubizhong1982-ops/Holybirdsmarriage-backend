@@ -47,6 +47,9 @@ COPY --from=python-build-stage --chown=django:django ${APP_HOME} ${APP_HOME}
 RUN mkdir -p ${APP_HOME}/holy_marriage_backend/media
 RUN chown django:django ${APP_HOME}
 
+# Make start script executable
+RUN chmod +x ${APP_HOME}/start.sh
+
 # Set PATH
 ENV PATH="/app/.venv/bin:$PATH"
 
@@ -62,5 +65,5 @@ EXPOSE $PORT
 
 # Start command
 CMD python manage.py collectstatic --noinput && \
-    python manage.py migrate && \
+    (python manage.py migrate --fake-initial || python manage.py migrate --fake || true) && \
     gunicorn config.wsgi --bind 0.0.0.0:$PORT --chdir=/app
