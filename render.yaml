@@ -7,9 +7,9 @@ services:
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_DEBUG
-        value: False
+        value: True
       - key: DJANGO_ALLOWED_HOSTS
-        value: holy-birds-backend.onrender.com,.onrender.com
+        value: "holy-birds-backend.onrender.com,.onrender.com,localhost,127.0.0.1"
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.production
       - key: DATABASE_URL
