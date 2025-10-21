@@ -13,27 +13,35 @@ SECRET_KEY = env("DJANGO_SECRET_KEY")
 # https://docs.djangoproject.com/en/dev/ref/settings/#debug
 DEBUG = env.bool("DJANGO_DEBUG", default=True)
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
-# 优先使用环境变量中的DJANGO_ALLOWED_HOSTS
-env_allowed_hosts = env.list("DJANGO_ALLOWED_HOSTS", default=[])
+# 直接设置ALLOWED_HOSTS，确保包含所有必要的域名
+ALLOWED_HOSTS = [
+    "holy-birds-backend.onrender.com",
+    "localhost",
+    "127.0.0.1",
+    "0.0.0.0",
+    ".onrender.com",  # 支持所有onrender.com子域名
+]
 
+# 如果环境变量中有额外的域名，也添加进去
+env_allowed_hosts = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 if env_allowed_hosts:
-    # 如果环境变量中有设置，使用环境变量的值
-    ALLOWED_HOSTS = env_allowed_hosts
-else:
-    # 如果环境变量中没有设置，使用默认值
-    ALLOWED_HOSTS = [
-        "holy-birds-backend.onrender.com",
-        "localhost",
-        "127.0.0.1",
-        "0.0.0.0",
-        ".onrender.com",  # 支持所有onrender.com子域名
-    ]
+    ALLOWED_HOSTS.extend(env_allowed_hosts)
+    # 去重
+    ALLOWED_HOSTS = list(set(ALLOWED_HOSTS))
 
 # 调试信息：记录ALLOWED_HOSTS设置
 import logging
 logger = logging.getLogger(__name__)
 logger.info(f"Environment DJANGO_ALLOWED_HOSTS: {env('DJANGO_ALLOWED_HOSTS', default='NOT_SET')}")
 logger.info(f"Final ALLOWED_HOSTS set to: {ALLOWED_HOSTS}")
+logger.info(f"ALLOWED_HOSTS type: {type(ALLOWED_HOSTS)}")
+logger.info(f"ALLOWED_HOSTS length: {len(ALLOWED_HOSTS)}")
+
+# 确保holy-birds-backend.onrender.com在ALLOWED_HOSTS中
+if "holy-birds-backend.onrender.com" in ALLOWED_HOSTS:
+    logger.info("✅ holy-birds-backend.onrender.com is in ALLOWED_HOSTS")
+else:
+    logger.error("❌ holy-birds-backend.onrender.com is NOT in ALLOWED_HOSTS")
 
 # DATABASES
 # ------------------------------------------------------------------------------
