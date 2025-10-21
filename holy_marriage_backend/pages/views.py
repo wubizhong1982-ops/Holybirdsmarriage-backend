@@ -17,18 +17,19 @@ class HomeView(LoginRequiredMixin, TemplateView):
 
 class HomePageViewSet(viewsets.ReadOnlyModelViewSet):
     """首页API - 只读"""
-    queryset = HomePage.objects.live().public()
     serializer_class = HomePageSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['title', 'hero_title', 'hero_subtitle']
     ordering_fields = ['first_published_at', 'last_published_at']
     ordering = ['-first_published_at']
+    
+    def get_queryset(self):
+        return HomePage.objects.live().public()
 
 
 class ActivityPageViewSet(viewsets.ReadOnlyModelViewSet):
     """活动页面API - 只读"""
-    queryset = ActivityPage.objects.live().public()
     serializer_class = ActivityPageSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -36,26 +37,39 @@ class ActivityPageViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['title', 'summary', 'location']
     ordering_fields = ['start_date', 'first_published_at']
     ordering = ['-start_date']
+    
+    def get_queryset(self):
+        return ActivityPage.objects.live().public()
 
 
 class StaticPageViewSet(viewsets.ReadOnlyModelViewSet):
     """静态页面API - 只读"""
-    queryset = StaticPage.objects.live().public()
     serializer_class = StaticPageSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['title']
     ordering_fields = ['first_published_at', 'last_published_at']
     ordering = ['-first_published_at']
+    
+    def get_queryset(self):
+        return StaticPage.objects.live().public()
 
 
 class ContentModuleViewSet(viewsets.ReadOnlyModelViewSet):
     """内容模块API - 只读"""
-    queryset = ContentModule.objects.filter(is_active=True)
     serializer_class = ContentModuleSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['title']
     ordering_fields = ['created_at', 'updated_at']
     ordering = ['-created_at']
+    
+    def get_queryset(self):
+        return ContentModule.objects.filter(is_active=True)
+
+
+def custom_serve(request, path):
+    """自定义文件服务函数，用于Wagtail页面"""
+    from wagtail.views import serve
+    return serve(request, path)
 
