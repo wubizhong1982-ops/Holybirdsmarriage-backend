@@ -2,7 +2,8 @@ from rest_framework import viewsets, filters
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import TemplateView
+from django.views.generic import TemplateView, DetailView
+from django.http import Http404
 from .models import HomePage, ActivityPage, StaticPage, ContentModule
 from .serializers import (
     HomePageSerializer, ActivityPageSerializer, 
@@ -17,6 +18,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
 
 class HomePageViewSet(viewsets.ReadOnlyModelViewSet):
     """首页API - 只读"""
+    queryset = HomePage.objects.none()  # 占位符，实际查询在 get_queryset 中
     serializer_class = HomePageSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -30,6 +32,7 @@ class HomePageViewSet(viewsets.ReadOnlyModelViewSet):
 
 class ActivityPageViewSet(viewsets.ReadOnlyModelViewSet):
     """活动页面API - 只读"""
+    queryset = ActivityPage.objects.none()  # 占位符，实际查询在 get_queryset 中
     serializer_class = ActivityPageSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -44,6 +47,7 @@ class ActivityPageViewSet(viewsets.ReadOnlyModelViewSet):
 
 class StaticPageViewSet(viewsets.ReadOnlyModelViewSet):
     """静态页面API - 只读"""
+    queryset = StaticPage.objects.none()  # 占位符，实际查询在 get_queryset 中
     serializer_class = StaticPageSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -57,6 +61,7 @@ class StaticPageViewSet(viewsets.ReadOnlyModelViewSet):
 
 class ContentModuleViewSet(viewsets.ReadOnlyModelViewSet):
     """内容模块API - 只读"""
+    queryset = ContentModule.objects.none()  # 占位符，实际查询在 get_queryset 中
     serializer_class = ContentModuleSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -66,6 +71,76 @@ class ContentModuleViewSet(viewsets.ReadOnlyModelViewSet):
     
     def get_queryset(self):
         return ContentModule.objects.filter(is_active=True)
+
+
+class ActivityPageDetailView(DetailView):
+    """活动页面详情视图 - 支持中英文切换"""
+    model = ActivityPage
+    template_name = "pages/activity_page.html"
+    context_object_name = "page"
+    slug_field = "activity_id"
+    slug_url_kwarg = "activity_id"
+    
+    def get_object(self, queryset=None):
+        """根据activity_id获取对象"""
+        activity_id = self.kwargs.get(self.slug_url_kwarg)
+        if activity_id is None:
+            raise AttributeError(
+                "Generic detail view %s must be called with either an object "
+                "pk or a slug in the URLconf." % self.__class__.__name__
+            )
+        
+        if queryset is None:
+            queryset = self.get_queryset()
+        
+        try:
+            # 获取已发布的活动页面
+            obj = queryset.live().public().get(**{self.slug_field: activity_id})
+        except self.model.DoesNotExist:
+            raise Http404("No %s found matching the query" % self.model._meta.verbose_name)
+        
+        return obj
+    
+    def get_context_data(self, **kwargs):
+        """添加语言上下文"""
+        context = super().get_context_data(**kwargs)
+        context['language'] = self.kwargs.get('language', 'zh')  # 默认为中文
+        return context
+
+
+class StaticPageDetailView(DetailView):
+    """静态页面详情视图 - 支持中英文切换"""
+    model = StaticPage
+    template_name = "pages/static_page.html"
+    context_object_name = "page"
+    slug_field = "slug"
+    slug_url_kwarg = "slug"
+    
+    def get_object(self, queryset=None):
+        """根据slug获取对象"""
+        slug = self.kwargs.get(self.slug_url_kwarg)
+        if slug is None:
+            raise AttributeError(
+                "Generic detail view %s must be called with either an object "
+                "pk or a slug in the URLconf." % self.__class__.__name__
+            )
+        
+        if queryset is None:
+            queryset = self.get_queryset()
+        
+        try:
+            # 获取已发布的静态页面
+            obj = queryset.live().public().get(**{self.slug_field: slug})
+        except self.model.DoesNotExist:
+            raise Http404("No %s found matching the query" % self.model._meta.verbose_name)
+        
+        return obj
+    
+    def get_context_data(self, **kwargs):
+        """添加语言上下文"""
+        context = super().get_context_data(**kwargs)
+        context['language'] = self.kwargs.get('language', 'zh')  # 默认为中文
+        return context
 
 
 def custom_serve(request, path):
