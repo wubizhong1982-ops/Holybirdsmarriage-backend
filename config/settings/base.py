@@ -341,7 +341,7 @@ SPECTACULAR_SETTINGS = {
 # WAGTAIL CMS
 # ------------------------------------------------------------------------------
 WAGTAIL_SITE_NAME = "Holy Marriage CMS"
-WAGTAILADMIN_BASE_URL = "http://localhost:8000"
+WAGTAILADMIN_BASE_URL = "https://holy-birds-backend.onrender.com"
 
 # Your stuff...
 # ------------------------------------------------------------------------------

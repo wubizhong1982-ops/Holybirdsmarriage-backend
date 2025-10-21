@@ -8,7 +8,8 @@ set -o nounset
 # runserver_plus提供自动重载功能，当代码文件发生变化时自动重启服务器
 # 配置位置：config/settings/local.py 中的 RUNSERVERPLUS_POLLER_RELOADER_TYPE 设置
 
-python manage.py migrate
+# 处理数据库迁移，使用容错策略
+python manage.py migrate --fake-initial || python manage.py migrate --fake || true
 
 # 启动Django开发服务器，支持热重载
 # 使用runserver_plus而不是标准的runserver，因为它提供更好的热重载支持

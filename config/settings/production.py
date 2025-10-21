@@ -14,7 +14,7 @@ SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[
-    "holy-marriage-backend.onrender.com",
+    "holy-birds-backend.onrender.com",
     "localhost",
     "127.0.0.1",
     ".onrender.com",  # 支持所有onrender.com子域名
@@ -188,7 +188,7 @@ LOGGING = {
 # -------------------------------------------------------------------------------
 # Tools that generate code samples can use SERVERS to point to the correct domain
 SPECTACULAR_SETTINGS["SERVERS"] = [
-    {"url": "https://holy-marriage-backend.onrender.com", "description": "Production server"},
+    {"url": "https://holy-birds-backend.onrender.com", "description": "Production server"},
 ]
 # Your stuff...
 # ------------------------------------------------------------------------------

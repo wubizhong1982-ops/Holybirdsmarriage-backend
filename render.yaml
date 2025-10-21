@@ -7,9 +7,9 @@ services:
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_DEBUG
-        value: True
+        value: False
       - key: DJANGO_ALLOWED_HOSTS
-        value: holy-marriage-backend.onrender.com,.onrender.com
+        value: holy-birds-backend.onrender.com,.onrender.com
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.production
       - key: DATABASE_URL
@@ -19,9 +19,9 @@ services:
       - key: DJANGO_ADMIN_URL
         value: admin/
       - key: DJANGO_DEFAULT_FROM_EMAIL
-        value: noreply@holy-marriage-backend.onrender.com
+        value: noreply@holy-birds-backend.onrender.com
       - key: DJANGO_SERVER_EMAIL
-        value: noreply@holy-marriage-backend.onrender.com
+        value: noreply@holy-birds-backend.onrender.com
 
 databases:
   - name: holy-marriage-db
