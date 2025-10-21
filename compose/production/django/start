@@ -4,7 +4,32 @@ set -o errexit
 set -o pipefail
 set -o nounset
 
+echo "🚀 启动Django应用..."
 
-python /app/manage.py collectstatic --noinput
+# 收集静态文件
+echo "📦 收集静态文件..."
+python manage.py collectstatic --noinput
 
-exec gunicorn config.wsgi --bind 0.0.0.0:5000 --chdir=/app
+# 运行数据库迁移
+echo "🗄️  运行数据库迁移..."
+python manage.py migrate --noinput
+
+# 创建管理员用户（如果不存在）
+echo "👤 创建管理员用户..."
+python database/create_admin_user.py
+
+# 启动Gunicorn服务器
+echo "🌐 启动Gunicorn服务器..."
+exec gunicorn config.wsgi \
+    --bind 0.0.0.0:${PORT:-8000} \
+    --workers ${GUNICORN_WORKERS:-2} \
+    --worker-class ${GUNICORN_WORKER_CLASS:-sync} \
+    --worker-connections ${GUNICORN_WORKER_CONNECTIONS:-1000} \
+    --max-requests ${GUNICORN_MAX_REQUESTS:-1000} \
+    --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER:-100} \
+    --timeout ${GUNICORN_TIMEOUT:-30} \
+    --keep-alive ${GUNICORN_KEEP_ALIVE:-2} \
+    --access-logfile - \
+    --error-logfile - \
+    --log-level ${GUNICORN_LOG_LEVEL:-info} \
+    --chdir=/app
