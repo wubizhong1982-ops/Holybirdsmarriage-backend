@@ -49,8 +49,9 @@ def reset_wagtail_migrations():
         'taggit'
     ]
     
-    # 也重置项目应用的迁移记录
+    # 也重置项目应用和allauth应用的迁移记录
     project_apps = ['users', 'business', 'pages']
+    allauth_apps = ['account', 'socialaccount', 'mfa']
     
     with connection.cursor() as cursor:
         # 重置Wagtail应用
@@ -64,6 +65,15 @@ def reset_wagtail_migrations():
         
         # 重置项目应用
         for app in project_apps:
+            try:
+                # 删除迁移记录
+                cursor.execute("DELETE FROM django_migrations WHERE app = %s", [app])
+                print(f"✅ 重置了 {app} 的迁移记录")
+            except Exception as e:
+                print(f"⚠️ 重置 {app} 迁移记录失败: {e}")
+        
+        # 重置allauth应用
+        for app in allauth_apps:
             try:
                 # 删除迁移记录
                 cursor.execute("DELETE FROM django_migrations WHERE app = %s", [app])
@@ -107,8 +117,19 @@ def run_wagtail_migrations():
                 print(f"❌ {app} 迁移失败: {e}")
                 # 继续执行其他迁移
         
-        # 运行项目应用的迁移 - 确保Wagtail依赖已满足
+        # 运行项目应用的迁移 - 确保依赖关系正确
+        print("迁移 users (allauth依赖它)...")
         call_command('migrate', 'users', verbosity=1, interactive=False)
+        print("✅ users 迁移完成")
+        
+        # 运行allauth迁移 (依赖users)
+        print("迁移 allauth 应用...")
+        call_command('migrate', 'account', verbosity=1, interactive=False)
+        call_command('migrate', 'socialaccount', verbosity=1, interactive=False)
+        call_command('migrate', 'mfa', verbosity=1, interactive=False)
+        print("✅ allauth 迁移完成")
+        
+        # 运行其他项目应用
         call_command('migrate', 'business', verbosity=1, interactive=False)
         
         # 最后运行pages迁移，因为它依赖wagtailimages
