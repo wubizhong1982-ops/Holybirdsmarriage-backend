@@ -49,9 +49,12 @@ def reset_wagtail_migrations():
         'taggit'
     ]
     
-    # 也重置项目应用和allauth应用的迁移记录
+    # 也重置项目应用、allauth应用和Django admin应用的迁移记录
     project_apps = ['users', 'business', 'pages']
     allauth_apps = ['account', 'socialaccount', 'mfa']
+    django_apps = ['admin']  # Django admin也依赖用户模型
+    contrib_apps = ['sites']  # 自定义sites迁移
+    third_party_apps = ['authtoken']  # rest_framework.authtoken有迁移
     
     with connection.cursor() as cursor:
         # 重置Wagtail应用
@@ -80,16 +83,47 @@ def reset_wagtail_migrations():
                 print(f"✅ 重置了 {app} 的迁移记录")
             except Exception as e:
                 print(f"⚠️ 重置 {app} 迁移记录失败: {e}")
+        
+        # 重置Django应用
+        for app in django_apps:
+            try:
+                # 删除迁移记录
+                cursor.execute("DELETE FROM django_migrations WHERE app = %s", [app])
+                print(f"✅ 重置了 {app} 的迁移记录")
+            except Exception as e:
+                print(f"⚠️ 重置 {app} 迁移记录失败: {e}")
+        
+        # 重置contrib应用
+        for app in contrib_apps:
+            try:
+                # 删除迁移记录
+                cursor.execute("DELETE FROM django_migrations WHERE app = %s", [app])
+                print(f"✅ 重置了 {app} 的迁移记录")
+            except Exception as e:
+                print(f"⚠️ 重置 {app} 迁移记录失败: {e}")
+        
+        # 重置第三方应用
+        for app in third_party_apps:
+            try:
+                # 删除迁移记录
+                cursor.execute("DELETE FROM django_migrations WHERE app = %s", [app])
+                print(f"✅ 重置了 {app} 的迁移记录")
+            except Exception as e:
+                print(f"⚠️ 重置 {app} 迁移记录失败: {e}")
 
 def run_wagtail_migrations():
     """运行Wagtail迁移"""
     print("运行Wagtail迁移...")
     
     try:
-        # 先运行基础迁移
+        # 先运行基础Django迁移
+        print("迁移基础Django应用...")
         call_command('migrate', 'contenttypes', verbosity=1, interactive=False)
         call_command('migrate', 'auth', verbosity=1, interactive=False)
         call_command('migrate', 'sessions', verbosity=1, interactive=False)
+        call_command('migrate', 'messages', verbosity=1, interactive=False)
+        call_command('migrate', 'staticfiles', verbosity=1, interactive=False)
+        print("✅ 基础Django应用迁移完成")
         
         # 运行Wagtail迁移 - 按正确的依赖顺序
         wagtail_apps = [
@@ -118,9 +152,14 @@ def run_wagtail_migrations():
                 # 继续执行其他迁移
         
         # 运行项目应用的迁移 - 确保依赖关系正确
-        print("迁移 users (allauth依赖它)...")
+        print("迁移 users (admin、allauth和business依赖它)...")
         call_command('migrate', 'users', verbosity=1, interactive=False)
         print("✅ users 迁移完成")
+        
+        # 运行Django admin迁移 (依赖users)
+        print("迁移 Django admin...")
+        call_command('migrate', 'admin', verbosity=1, interactive=False)
+        print("✅ Django admin 迁移完成")
         
         # 运行allauth迁移 (依赖users)
         print("迁移 allauth 应用...")
@@ -129,8 +168,20 @@ def run_wagtail_migrations():
         call_command('migrate', 'mfa', verbosity=1, interactive=False)
         print("✅ allauth 迁移完成")
         
-        # 运行其他项目应用
+        # 运行第三方应用迁移
+        print("迁移第三方应用...")
+        call_command('migrate', 'authtoken', verbosity=1, interactive=False)
+        print("✅ 第三方应用迁移完成")
+        
+        # 运行business应用 (依赖users)
+        print("迁移 business (依赖users)...")
         call_command('migrate', 'business', verbosity=1, interactive=False)
+        print("✅ business 迁移完成")
+        
+        # 运行sites应用 (自定义迁移)
+        print("迁移 sites (自定义迁移)...")
+        call_command('migrate', 'sites', verbosity=1, interactive=False)
+        print("✅ sites 迁移完成")
         
         # 最后运行pages迁移，因为它依赖wagtailimages
         print("迁移 pages (依赖wagtailimages)...")
