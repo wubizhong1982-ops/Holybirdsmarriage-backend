@@ -1,7 +1,7 @@
 services:
   - type: web
     name: holy-marriage-backend
-    dockerfilePath: ./Dockerfile.render
+    dockerfilePath: ./Dockerfile
     plan: free  # 可以升级到 starter, standard 等付费计划
     envVars:
       - key: DJANGO_SECRET_KEY
