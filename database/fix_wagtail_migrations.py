@@ -49,8 +49,21 @@ def reset_wagtail_migrations():
         'taggit'
     ]
     
+    # 也重置项目应用的迁移记录
+    project_apps = ['users', 'business', 'pages']
+    
     with connection.cursor() as cursor:
+        # 重置Wagtail应用
         for app in wagtail_apps:
+            try:
+                # 删除迁移记录
+                cursor.execute("DELETE FROM django_migrations WHERE app = %s", [app])
+                print(f"✅ 重置了 {app} 的迁移记录")
+            except Exception as e:
+                print(f"⚠️ 重置 {app} 迁移记录失败: {e}")
+        
+        # 重置项目应用
+        for app in project_apps:
             try:
                 # 删除迁移记录
                 cursor.execute("DELETE FROM django_migrations WHERE app = %s", [app])
@@ -68,21 +81,21 @@ def run_wagtail_migrations():
         call_command('migrate', 'auth', verbosity=1, interactive=False)
         call_command('migrate', 'sessions', verbosity=1, interactive=False)
         
-        # 运行Wagtail迁移
+        # 运行Wagtail迁移 - 按正确的依赖顺序
         wagtail_apps = [
-            'wagtailcore',
-            'wagtailadmin', 
-            'wagtailusers',
-            'wagtailimages',
-            'wagtaildocs',
-            'wagtailsearch',
-            'wagtailforms',
-            'wagtailredirects',
-            'wagtailembeds',
-            'wagtailsites',
-            'wagtailsnippets',
-            'modelcluster',
-            'taggit'
+            'wagtailcore',        # 核心，其他都依赖它
+            'wagtailadmin',       # 管理界面
+            'wagtailusers',       # 用户管理
+            'wagtailimages',      # 图片管理 - pages依赖它
+            'wagtaildocs',        # 文档管理
+            'wagtailsearch',      # 搜索功能
+            'wagtailforms',       # 表单功能
+            'wagtailredirects',   # 重定向
+            'wagtailembeds',      # 嵌入内容
+            'wagtailsites',       # 站点管理
+            'wagtailsnippets',    # 代码片段
+            'modelcluster',       # 模型集群
+            'taggit'              # 标签系统
         ]
         
         for app in wagtail_apps:
@@ -94,10 +107,14 @@ def run_wagtail_migrations():
                 print(f"❌ {app} 迁移失败: {e}")
                 # 继续执行其他迁移
         
-        # 运行项目应用的迁移
+        # 运行项目应用的迁移 - 确保Wagtail依赖已满足
         call_command('migrate', 'users', verbosity=1, interactive=False)
         call_command('migrate', 'business', verbosity=1, interactive=False)
+        
+        # 最后运行pages迁移，因为它依赖wagtailimages
+        print("迁移 pages (依赖wagtailimages)...")
         call_command('migrate', 'pages', verbosity=1, interactive=False)
+        print("✅ pages 迁移完成")
         
         return True
         
