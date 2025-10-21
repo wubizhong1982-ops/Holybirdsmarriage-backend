@@ -342,6 +342,8 @@ SPECTACULAR_SETTINGS = {
 # ------------------------------------------------------------------------------
 WAGTAIL_SITE_NAME = "Holy Marriage CMS"
 WAGTAILADMIN_BASE_URL = "https://holy-birds-backend.onrender.com"
+# Use custom user model for Wagtail
+WAGTAIL_USER_MODEL = "users.User"
 
 # Your stuff...
 # ------------------------------------------------------------------------------

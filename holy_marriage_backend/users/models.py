@@ -78,3 +78,11 @@ class User(AbstractUser):
 
         """
         return reverse("users:detail", kwargs={"pk": self.id})
+    
+    def get_full_name(self) -> str:
+        """Return the name for the user."""
+        return self.name or self.email
+    
+    def get_short_name(self) -> str:
+        """Return the short name for the user."""
+        return self.name or self.email.split('@')[0]
