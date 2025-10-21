@@ -19,13 +19,13 @@ CMD ["/app/compose/production/django/start"]
 
 ### 启动脚本：`compose/production/django/start`
 1. **收集静态文件**：`python manage.py collectstatic --noinput`
-2. **运行迁移**：`python manage.py migrate --noinput`
-3. **创建管理员用户**：`python database/create_admin_user.py`
-4. **启动Gunicorn**：使用优化的配置
+2. **创建管理员用户**：`python database/create_admin_user.py`
+3. **启动Gunicorn**：使用优化的配置
 
 ### 优化内容：
 - ✅ 移除了 `fix_wagtail_migrations.py`（数据库已修复）
-- ✅ 使用标准的 `migrate` 命令
+- ✅ 移除了 `migrate` 命令（数据库已同步）
+- ✅ 只保留必要的启动步骤
 - ✅ 添加了Gunicorn性能配置
 - ✅ 更好的日志记录
 - ✅ 环境变量配置支持
@@ -81,7 +81,7 @@ docker run -p 8000:8000 \
 ## ⚠️ 重要提醒
 
 1. **数据库已同步**：不需要运行Wagtail修复脚本
-2. **迁移已优化**：使用标准Django迁移命令
+2. **迁移已跳过**：数据库已通过直接同步更新，无需运行迁移
 3. **性能优化**：Gunicorn配置已优化
 4. **日志改进**：更好的错误日志和访问日志
 

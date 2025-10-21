@@ -10,10 +10,6 @@ echo "🚀 启动Django应用..."
 echo "📦 收集静态文件..."
 python manage.py collectstatic --noinput
 
-# 运行数据库迁移
-echo "🗄️  运行数据库迁移..."
-python manage.py migrate --noinput
-
 # 创建管理员用户（如果不存在）
 echo "👤 创建管理员用户..."
 python database/create_admin_user.py

@@ -61,4 +61,4 @@ RUN DATABASE_URL="" \
 EXPOSE $PORT
 
 # Start command
-CMD ["/app/compose/production/django/start"]
+CMD ["sh", "-c", "python manage.py collectstatic --noinput && python database/create_admin_user.py && gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --chdir=/app"]
