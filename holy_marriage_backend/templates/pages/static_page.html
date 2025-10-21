@@ -58,8 +58,14 @@
                 <div class="position-relative bg-black d-flex align-items-center justify-content-center h-100 bg-opacity-50">
                     <div class="text-center text-white px-3">
                         <h1 class="display-4 fw-bold mb-3">{{ page.title }}</h1>
-                        {% if page.summary %}
-                            <p class="lead mb-0 fs-4 fw-light bg-black bg-opacity-90">{{ page.summary }}</p>
+                        {% if language == 'en' %}
+                            {% if page.summary_en %}
+                                <p class="lead mb-0 fs-4 fw-light bg-black bg-opacity-90">{{ page.summary_en }}</p>
+                            {% endif %}
+                        {% else %}
+                            {% if page.summary %}
+                                <p class="lead mb-0 fs-4 fw-light bg-black bg-opacity-90">{{ page.summary }}</p>
+                            {% endif %}
                         {% endif %}
                     </div>
                 </div>
@@ -67,53 +73,103 @@
 
             <!-- 模块化内容区域 -->
             <div class="container my-5">
-                {% for block in page.content %}
-                    <div class="col-12">
-                        {% if block.block_type == 'text_block' %}
-                            <div class="card border-0">
-                                <div class="card-body p-4">
-                                    <div class="text-{{ block.value.alignment }} fs-{{ block.value.font_size|default:'medium' }}">
-                                        {{ block.value.text|richtext }}
+                {% if language == 'en' %}
+                    {% for block in page.content_en %}
+                        <div class="col-12">
+                            {% if block.block_type == 'text_block' %}
+                                <div class="card border-0">
+                                    <div class="card-body p-4">
+                                        <div class="text-{{ block.value.alignment }} fs-{{ block.value.font_size|default:'medium' }}">
+                                            {{ block.value.text|richtext }}
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        
-                        {% elif block.block_type == 'image_block' %}
-                            <div class="text-center text-center">
-                                {% image block.value.image width-800 as img %}
-                                <div class="card border-0 overflow-hidden d-flex align-items-center justify-content-center">
-                                    <img src="{{ img.url }}" 
-                                         alt="{{ block.value.caption|default:block.value.image.title }}" 
-                                         class="img-fluid"
-                                         style="max-width: {{ block.value.width_percentage }}%;">
-                                    {% if block.value.caption %}
-                                        <div class="card-body">
-                                            <p class="card-text text-muted fst-italic mb-0">{{ block.value.caption }}</p>
-                                        </div>
-                                    {% endif %}
+                            
+                            {% elif block.block_type == 'image_block' %}
+                                <div class="text-center text-center">
+                                    {% image block.value.image width-800 as img %}
+                                    <div class="card border-0 overflow-hidden d-flex align-items-center justify-content-center">
+                                        <img src="{{ img.url }}" 
+                                             alt="{{ block.value.caption|default:block.value.image.title }}" 
+                                             class="img-fluid"
+                                             style="max-width: {{ block.value.width_percentage }}%;">
+                                        {% if block.value.caption %}
+                                            <div class="card-body">
+                                                <p class="card-text text-muted fst-italic mb-0">{{ block.value.caption }}</p>
+                                            </div>
+                                        {% endif %}
+                                    </div>
                                 </div>
-                            </div>
-                        
-                        {% elif block.block_type == 'heading' %}
-                            <div class="text-center">
-                                <h2 class="display-6 fw-bold text-primary mb-4">{{ block.value }}</h2>
-                            </div>
-                        
-                        {% elif block.block_type == 'image' %}
-                            <div class="text-center d-flex align-items-center justify-content-center">
-                                {% image block.value width-800 as img %}
-                                <img src="{{ img.url }}" alt="{{ block.value.title }}" class="img-fluid">
-                            </div>
-                        
-                        {% elif block.block_type == 'document' %}
-                            <div class="text-center">
-                                <a href="{{ block.value.url }}" class="btn btn-primary btn-lg px-4 py-3" target="_blank">
-                                    <i class="fas fa-download me-2"></i>下载文档
-                                </a>
-                            </div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
+                            
+                            {% elif block.block_type == 'heading' %}
+                                <div class="text-center">
+                                    <h2 class="display-6 fw-bold text-primary mb-4">{{ block.value }}</h2>
+                                </div>
+                            
+                            {% elif block.block_type == 'image' %}
+                                <div class="text-center d-flex align-items-center justify-content-center">
+                                    {% image block.value width-800 as img %}
+                                    <img src="{{ img.url }}" alt="{{ block.value.title }}" class="img-fluid">
+                                </div>
+                            
+                            {% elif block.block_type == 'document' %}
+                                <div class="text-center">
+                                    <a href="{{ block.value.url }}" class="btn btn-primary btn-lg px-4 py-3" target="_blank">
+                                        <i class="fas fa-download me-2"></i>下载文档
+                                    </a>
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    {% for block in page.content %}
+                        <div class="col-12">
+                            {% if block.block_type == 'text_block' %}
+                                <div class="card border-0">
+                                    <div class="card-body p-4">
+                                        <div class="text-{{ block.value.alignment }} fs-{{ block.value.font_size|default:'medium' }}">
+                                            {{ block.value.text|richtext }}
+                                        </div>
+                                    </div>
+                                </div>
+                            
+                            {% elif block.block_type == 'image_block' %}
+                                <div class="text-center text-center">
+                                    {% image block.value.image width-800 as img %}
+                                    <div class="card border-0 overflow-hidden d-flex align-items-center justify-content-center">
+                                        <img src="{{ img.url }}" 
+                                             alt="{{ block.value.caption|default:block.value.image.title }}" 
+                                             class="img-fluid"
+                                             style="max-width: {{ block.value.width_percentage }}%;">
+                                        {% if block.value.caption %}
+                                            <div class="card-body">
+                                                <p class="card-text text-muted fst-italic mb-0">{{ block.value.caption }}</p>
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            
+                            {% elif block.block_type == 'heading' %}
+                                <div class="text-center">
+                                    <h2 class="display-6 fw-bold text-primary mb-4">{{ block.value }}</h2>
+                                </div>
+                            
+                            {% elif block.block_type == 'image' %}
+                                <div class="text-center d-flex align-items-center justify-content-center">
+                                    {% image block.value width-800 as img %}
+                                    <img src="{{ img.url }}" alt="{{ block.value.title }}" class="img-fluid">
+                                </div>
+                            
+                            {% elif block.block_type == 'document' %}
+                                <div class="text-center">
+                                    <a href="{{ block.value.url }}" class="btn btn-primary btn-lg px-4 py-3" target="_blank">
+                                        <i class="fas fa-download me-2"></i>下载文档
+                                    </a>
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                {% endif %}
             </div>
         {% endblock content %}
     {% endblock main %}

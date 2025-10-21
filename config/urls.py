@@ -12,7 +12,7 @@ from rest_framework.authtoken.views import obtain_auth_token
 from wagtail.admin import urls as wagtailadmin_urls
 from wagtail import urls as wagtail_urls
 from wagtail.documents import urls as wagtaildocs_urls
-from holy_marriage_backend.pages.views import HomeView
+from holy_marriage_backend.pages.views import HomeView, custom_serve
 
 urlpatterns = [
     # 根路径需要登录才能访问
@@ -30,7 +30,11 @@ urlpatterns = [
     # User management
     path("users/", include("holy_marriage_backend.users.urls", namespace="users")),
     path("accounts/", include("allauth.urls")),
-    # Wagtail pages
+    # Events pages - 在 Wagtail pages 之前添加，使用更具体的路径
+    path("events/", include("holy_marriage_backend.pages.urls")),
+    # 自定义serve视图 - 处理Wagtail的默认URL模式
+    path("<path:path>", custom_serve, name="custom_serve"),
+    # Wagtail pages - 放在最后
     path("", include(wagtail_urls)),
     # Your stuff: custom urls includes go here
     # ...

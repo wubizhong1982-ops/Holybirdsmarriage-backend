@@ -168,6 +168,7 @@ dependencies = [
     "argon2-cffi==25.1.0",
     "celery==5.5.3",
     "crispy-bootstrap5==2025.6",
+    "dj-database-url==2.3.0",
     "django==5.2.6",
     "django-allauth[mfa]==65.11.2",
     "django-anymail==13.1",

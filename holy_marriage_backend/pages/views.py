@@ -2,7 +2,9 @@ from rest_framework import viewsets, filters
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import TemplateView
+from django.views.generic import TemplateView, DetailView
+from django.shortcuts import get_object_or_404, render
+from django.http import Http404
 from .models import HomePage, ActivityPage, StaticPage, ContentModule
 from .serializers import (
     HomePageSerializer, ActivityPageSerializer, 
@@ -58,4 +60,73 @@ class ContentModuleViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['title']
     ordering_fields = ['created_at', 'updated_at']
     ordering = ['-created_at']
+
+
+class ActivityPageDetailView(DetailView):
+    """活动页面详情视图 - 通过 activity_id 访问"""
+    model = ActivityPage
+    template_name = "pages/activity_page.html"
+    context_object_name = "page"
+    
+    def get_object(self, queryset=None):
+        """通过 activity_id 获取活动页面"""
+        activity_id = self.kwargs.get('activity_id')
+        if queryset is None:
+            queryset = ActivityPage.objects.live().public()
+        return get_object_or_404(queryset, activity_id=activity_id)
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['language'] = self.kwargs.get('language', 'zh')
+        return context
+
+
+class StaticPageDetailView(DetailView):
+    """静态页面详情视图 - 通过 slug 访问"""
+    model = StaticPage
+    template_name = "pages/static_page.html"
+    context_object_name = "page"
+    slug_field = "slug"
+    slug_url_kwarg = "slug"
+    
+    def get_queryset(self):
+        return StaticPage.objects.live().public()
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['language'] = self.kwargs.get('language', 'zh')
+        return context
+
+
+def custom_serve(request, path):
+    """自定义的Wagtail serve视图，处理我们的URL模式"""
+    # 移除末尾的斜杠
+    path = path.rstrip('/')
+    
+    # 尝试匹配活动页面
+    try:
+        # 检查是否是活动页面的activity_id
+        if path.startswith('ACT_'):
+            page = ActivityPage.objects.live().public().get(activity_id=path)
+            context = {
+                'page': page,
+                'language': 'zh'
+            }
+            return render(request, 'pages/activity_page.html', context)
+    except ActivityPage.DoesNotExist:
+        pass
+    
+    # 尝试匹配静态页面
+    try:
+        page = StaticPage.objects.live().public().get(slug=path)
+        context = {
+            'page': page,
+            'language': 'zh'
+        }
+        return render(request, 'pages/static_page.html', context)
+    except StaticPage.DoesNotExist:
+        pass
+    
+    # 如果都不匹配，返回404
+    raise Http404("Page not found")
 

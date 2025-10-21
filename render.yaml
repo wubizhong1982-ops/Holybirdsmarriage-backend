@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: holy-marriage-backend
+    dockerfilePath: ./Dockerfile.render
+    plan: free  # 可以升级到 starter, standard 等付费计划
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: False
+      - key: DJANGO_ALLOWED_HOSTS
+        value: holy-marriage-backend.onrender.com
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: holy-marriage-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: holy-marriage-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: holy-marriage-db
+          property: password
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: holy-marriage-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: holy-marriage-db
+          property: port
+      - key: DJANGO_ADMIN_URL
+        value: admin/
+      - key: DJANGO_DEFAULT_FROM_EMAIL
+        value: noreply@holy-marriage-backend.onrender.com
+      - key: DJANGO_SERVER_EMAIL
+        value: noreply@holy-marriage-backend.onrender.com
+
+databases:
+  - name: holy-marriage-db
+    plan: free  # 免费版有限制，生产环境建议使用付费计划

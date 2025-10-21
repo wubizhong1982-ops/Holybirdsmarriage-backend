@@ -167,7 +167,7 @@ class ActivityPage(Page):
         verbose_name="封面图片"
     )
     
-    # 模块化内容
+    # 模块化内容（中文）
     content = StreamField([
         ('text_block', TextBlock()),
         ('image_block', ImageBlock()),
@@ -176,11 +176,27 @@ class ActivityPage(Page):
         ('document', DocumentChooserBlock(label="文档")),
     ], use_json_field=True, blank=True, verbose_name="页面内容")
     
-    # 摘要（用于列表显示）
+    # 摘要（用于列表显示）（中文）
     summary = models.TextField(
         max_length=500, 
         blank=True, 
         verbose_name="活动摘要"
+    )
+    
+    # 模块化内容（英文）
+    content_en = StreamField([
+        ('text_block', TextBlock()),
+        ('image_block', ImageBlock()),
+        ('heading', CharBlock(form_classname="title", label="标题")),
+        ('image', ImageChooserBlock(label="图片")),
+        ('document', DocumentChooserBlock(label="文档")),
+    ], use_json_field=True, blank=True, verbose_name="页面内容 (英文)")
+    
+    # 摘要（用于列表显示）（英文）
+    summary_en = models.TextField(
+        max_length=500, 
+        blank=True, 
+        verbose_name="活动摘要 (英文)"
     )
 
     # 自定义编辑界面，隐藏slug字段
@@ -198,7 +214,11 @@ class ActivityPage(Page):
             FieldPanel('cover_image'),
             FieldPanel('summary'),
             FieldPanel('content'),
-        ], heading="内容"),
+        ], heading="内容 (中文)"),
+        ObjectList([
+            FieldPanel('summary_en'),
+            FieldPanel('content_en'),
+        ], heading="内容 (英文)"),
         ObjectList([
             FieldPanel('seo_title'),
             FieldPanel('search_description'),
@@ -238,10 +258,20 @@ class ActivityPage(Page):
             unique_id = str(uuid.uuid4())[:8]
             self.activity_id = f"ACT_{timestamp}_{unique_id}"
         
-        # 将activity_id设置为slug
+        # 将activity_id设置为slug（Django slug字段不支持斜杠）
         self.slug = self.activity_id
         
         super().save(*args, **kwargs)
+
+    def get_url(self, request=None):
+        """重写URL生成方法，返回自定义的URL路径"""
+        return f"/events/activity/{self.activity_id}/"
+
+    def get_full_url(self, request=None):
+        """重写完整URL生成方法"""
+        if request:
+            return request.build_absolute_uri(self.get_url(request))
+        return f"http://localhost:8000/events/activity/{self.activity_id}/"
 
     def __str__(self):
         return self.title
@@ -259,7 +289,7 @@ class StaticPage(Page):
         verbose_name="封面图片"
     )
     
-    # 模块化内容
+    # 模块化内容（中文）
     content = StreamField([
         ('text_block', TextBlock()),
         ('image_block', ImageBlock()),
@@ -268,11 +298,27 @@ class StaticPage(Page):
         ('document', DocumentChooserBlock(label="文档")),
     ], use_json_field=True, blank=True, verbose_name="页面内容")
     
-    # 摘要（用于列表显示）
+    # 摘要（用于列表显示）（中文）
     summary = models.TextField(
         max_length=500, 
         blank=True, 
         verbose_name="页面摘要"
+    )
+    
+    # 模块化内容（英文）
+    content_en = StreamField([
+        ('text_block', TextBlock()),
+        ('image_block', ImageBlock()),
+        ('heading', CharBlock(form_classname="title", label="标题")),
+        ('image', ImageChooserBlock(label="图片")),
+        ('document', DocumentChooserBlock(label="文档")),
+    ], use_json_field=True, blank=True, verbose_name="页面内容 (英文)")
+    
+    # 摘要（用于列表显示）（英文）
+    summary_en = models.TextField(
+        max_length=500, 
+        blank=True, 
+        verbose_name="页面摘要 (英文)"
     )
 
     # 自定义编辑界面，隐藏slug字段
@@ -282,7 +328,11 @@ class StaticPage(Page):
             FieldPanel('cover_image'),
             FieldPanel('summary'),
             FieldPanel('content'),
-        ], heading="内容"),
+        ], heading="内容 (中文)"),
+        ObjectList([
+            FieldPanel('summary_en'),
+            FieldPanel('content_en'),
+        ], heading="内容 (英文)"),
         ObjectList([
             FieldPanel('seo_title'),
             FieldPanel('search_description'),
@@ -293,6 +343,16 @@ class StaticPage(Page):
     def can_publish(self, user):
         """只有superuser才能发布页面"""
         return user.is_superuser
+
+    def get_url(self, request=None):
+        """重写URL生成方法，返回自定义的URL路径"""
+        return f"/events/{self.slug}/"
+
+    def get_full_url(self, request=None):
+        """重写完整URL生成方法"""
+        if request:
+            return request.build_absolute_uri(self.get_url(request))
+        return f"http://localhost:8000/events/{self.slug}/"
 
     class Meta:
         verbose_name = "静态页面"

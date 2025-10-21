@@ -19,7 +19,7 @@ services:
       - production_django_media:/app/holy_marriage_backend/media
     depends_on:
       - postgres
-      - redis
+      # - redis
     env_file:
       - ./.envs/.production/.django
       - ./.envs/.production/.postgres
@@ -50,27 +50,27 @@ services:
       - '0.0.0.0:443:443'
       - '0.0.0.0:5555:5555'
 
-  redis:
-    image: docker.io/redis:6
-    
-    volumes:
-      - production_redis_data:/data
-    
+  # redis:
+  #   image: docker.io/redis:6
+  #   
+  #   volumes:
+  #     - production_redis_data:/data
+  #   
 
-  celeryworker:
-    <<: *django
-    image: holy_marriage_backend_production_celeryworker
-    command: /start-celeryworker
+  # celeryworker:
+  #   <<: *django
+  #   image: holy_marriage_backend_production_celeryworker
+  #   command: /start-celeryworker
 
-  celerybeat:
-    <<: *django
-    image: holy_marriage_backend_production_celerybeat
-    command: /start-celerybeat
+  # celerybeat:
+  #   <<: *django
+  #   image: holy_marriage_backend_production_celerybeat
+  #   command: /start-celerybeat
 
-  flower:
-    <<: *django
-    image: holy_marriage_backend_production_flower
-    command: /start-flower
+  # flower:
+  #   <<: *django
+  #   image: holy_marriage_backend_production_flower
+  #   command: /start-flower
 
   nginx:
     build:
