@@ -10,8 +10,20 @@ from .base import env
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#secret-key
 SECRET_KEY = env("DJANGO_SECRET_KEY")
+# https://docs.djangoproject.com/en/dev/ref/settings/#debug
+DEBUG = env.bool("DJANGO_DEBUG", default=False)
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
-ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["example.com"])
+ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[
+    "holy-marriage-backend.onrender.com",
+    "localhost",
+    "127.0.0.1",
+    ".onrender.com",  # 支持所有onrender.com子域名
+])
+
+# 调试信息：记录ALLOWED_HOSTS设置
+import logging
+logger = logging.getLogger(__name__)
+logger.info(f"ALLOWED_HOSTS set to: {ALLOWED_HOSTS}")
 
 # DATABASES
 # ------------------------------------------------------------------------------
@@ -160,8 +172,8 @@ LOGGING = {
     "root": {"level": "INFO", "handlers": ["console"]},
     "loggers": {
         "django.request": {
-            "handlers": ["mail_admins"],
-            "level": "ERROR",
+            "handlers": ["console", "mail_admins"],
+            "level": "WARNING",
             "propagate": True,
         },
         "django.security.DisallowedHost": {
