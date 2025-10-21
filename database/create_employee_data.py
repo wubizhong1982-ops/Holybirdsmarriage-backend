@@ -60,6 +60,7 @@ def create_admin_user():
             user.is_superuser = True
             user.is_staff = True
             user.is_active = True
+            user.is_admin_approved = True
             user.name = name
             user.save()
             print(f"用户 {email} 已更新为管理员")
@@ -70,6 +71,9 @@ def create_admin_user():
                 password=password,
                 name=name
             )
+            # 设置管理员批准状态
+            user.is_admin_approved = True
+            user.save()
             print(f"管理员用户 {email} 创建成功")
         
         # 验证用户创建

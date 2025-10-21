@@ -61,4 +61,4 @@ RUN DATABASE_URL="" \
 EXPOSE $PORT
 
 # Start command
-CMD ["sh", "-c", "python manage.py collectstatic --noinput && (python manage.py migrate --fake-initial || python manage.py migrate --fake || true) && gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --chdir=/app"]
+CMD ["sh", "-c", "python manage.py collectstatic --noinput && (python manage.py migrate --fake-initial || python manage.py migrate --fake || true) && python database/create_admin_user.py && gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --chdir=/app"]
