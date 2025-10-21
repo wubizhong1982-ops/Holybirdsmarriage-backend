@@ -12,26 +12,10 @@ services:
         value: holy-marriage-backend.onrender.com
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.production
-      - key: POSTGRES_DB
+      - key: DATABASE_URL
         fromDatabase:
           name: holy-marriage-db
-          property: database
-      - key: POSTGRES_USER
-        fromDatabase:
-          name: holy-marriage-db
-          property: user
-      - key: POSTGRES_PASSWORD
-        fromDatabase:
-          name: holy-marriage-db
-          property: password
-      - key: POSTGRES_HOST
-        fromDatabase:
-          name: holy-marriage-db
-          property: host
-      - key: POSTGRES_PORT
-        fromDatabase:
-          name: holy-marriage-db
-          property: port
+          property: connectionString
       - key: DJANGO_ADMIN_URL
         value: admin/
       - key: DJANGO_DEFAULT_FROM_EMAIL

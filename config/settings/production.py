@@ -26,15 +26,15 @@ if env("DATABASE_URL", default=None):
         )
     }
 else:
-    # 使用单独的数据库环境变量
+    # 使用单独的数据库环境变量，提供默认值
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": env("POSTGRES_DB"),
-            "USER": env("POSTGRES_USER"),
-            "PASSWORD": env("POSTGRES_PASSWORD"),
-            "HOST": env("POSTGRES_HOST"),
-            "PORT": env("POSTGRES_PORT"),
+            "NAME": env("POSTGRES_DB", default="holy_marriage_backend"),
+            "USER": env("POSTGRES_USER", default="postgres"),
+            "PASSWORD": env("POSTGRES_PASSWORD", default="password"),
+            "HOST": env("POSTGRES_HOST", default="localhost"),
+            "PORT": env("POSTGRES_PORT", default="5432"),
             "CONN_MAX_AGE": env.int("CONN_MAX_AGE", default=60),
         }
     }
