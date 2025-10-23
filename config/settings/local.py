@@ -15,6 +15,20 @@ SECRET_KEY = env(
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1"]  # noqa: S104
 
+# DATABASES - 使用环境变量配置远程数据库
+# ------------------------------------------------------------------------------
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": env("POSTGRES_DB", default="holy_marriage_db"),
+        "USER": env("POSTGRES_USER", default="root"),
+        "PASSWORD": env("POSTGRES_PASSWORD", default="LFMnloJTnMZyFY50penoJB62kD0K3TYh"),
+        "HOST": env("POSTGRES_HOST", default="dpg-d3rhu7hr0fns73dlld60-a.oregon-postgres.render.com"),
+        "PORT": env("POSTGRES_PORT", default="5432"),
+    }
+}
+DATABASES["default"]["ATOMIC_REQUESTS"] = True
+
 # CACHES
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#caches
@@ -56,7 +70,7 @@ DEBUG_TOOLBAR_CONFIG = {
 }
 # https://django-debug-toolbar.readthedocs.io/en/latest/installation.html#internal-ips
 INTERNAL_IPS = ["127.0.0.1", "10.0.2.2"]
-if env("USE_DOCKER") == "yes":
+if env("USE_DOCKER", default="no") == "yes":
     import socket
 
     hostname, _, ips = socket.gethostbyname_ex(socket.gethostname())
@@ -93,14 +107,53 @@ if env("USE_DOCKER") == "yes":
         'staticfiles', 'media', 'logs'
     ]
 
+# Cloudflare R2 Storage Configuration
+# ------------------------------------------------------------------------------
+# 添加storages到INSTALLED_APPS
+INSTALLED_APPS += ["storages"]
+
+# R2存储配置
+STORAGES = {
+    "default": {
+        "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
+        "OPTIONS": {
+            "bucket_name": env("R2_BUCKET_NAME", default="holy-marriage"),
+            "region_name": "auto",
+            "endpoint_url": env("R2_ENDPOINT_URL"),
+            "access_key": env("R2_ACCESS_KEY_ID"),
+            "secret_key": env("R2_SECRET_ACCESS_KEY"),
+            "file_overwrite": False,
+            "default_acl": "public-read",
+            "querystring_auth": False,  # 不添加认证参数到URL
+        },
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
+
+# 媒体文件URL配置
+MEDIA_URL = env("R2_PUBLIC_URL", default="https://holy-marriage.e93c946ccfd4cff4d32f4eec14e853f3.r2.cloudflarestorage.com/")
+
+# Wagtail图片存储配置
+# ------------------------------------------------------------------------------
+# 配置Wagtail图片使用R2存储
+WAGTAILIMAGES_FORMAT_CONVERSIONS = {
+    'bmp': 'jpeg',
+    'webp': 'jpeg',
+}
+
+# 确保Wagtail图片使用R2存储
+WAGTAILIMAGES_EXTENSIONS = ['gif', 'jpg', 'jpeg', 'png', 'webp', 'svg']
+
+# 图片处理配置
+WAGTAILIMAGES_JPEG_QUALITY = 85
+WAGTAILIMAGES_WEBP_QUALITY = 85
+
+# 使用自定义图片模型
+WAGTAILIMAGES_IMAGE_MODEL = 'images.CustomImage'
+
 # django-extensions
 # ------------------------------------------------------------------------------
 # https://django-extensions.readthedocs.io/en/latest/installation_instructions.html#configuration
 INSTALLED_APPS += ["django_extensions"]
-# Celery
-# ------------------------------------------------------------------------------
-
-# https://docs.celeryq.dev/en/stable/userguide/configuration.html#task-eager-propagates
-CELERY_TASK_EAGER_PROPAGATES = True
-# Your stuff...
-# ------------------------------------------------------------------------------

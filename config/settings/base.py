@@ -11,10 +11,14 @@ BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
 APPS_DIR = BASE_DIR / "holy_marriage_backend"
 env = environ.Env()
 
-READ_DOT_ENV_FILE = env.bool("DJANGO_READ_DOT_ENV_FILE", default=False)
+READ_DOT_ENV_FILE = env.bool("DJANGO_READ_DOT_ENV_FILE", default=True)
 if READ_DOT_ENV_FILE:
     # OS environment variables take precedence over variables from .env
     env.read_env(str(BASE_DIR / ".env"))
+    # 也尝试读取 .env.local 文件
+    env.read_env(str(BASE_DIR / ".env.local"))
+    # 读取 .envs 目录下的环境文件
+    env.read_env(str(BASE_DIR / ".envs" / "local" / "django"))
 
 # GENERAL
 # ------------------------------------------------------------------------------
@@ -113,6 +117,7 @@ LOCAL_APPS = [
     "holy_marriage_backend.users",
     "holy_marriage_backend.business",
     "holy_marriage_backend.pages",
+    "holy_marriage_backend.images",
     # Your stuff: custom apps go here
 ]
 # https://docs.djangoproject.com/en/dev/ref/settings/#installed-apps

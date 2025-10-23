@@ -11,7 +11,7 @@ from wagtail.blocks import (
 from wagtail.images.blocks import ImageChooserBlock
 from wagtail.documents.blocks import DocumentChooserBlock
 from wagtail.admin.panels import FieldPanel, MultiFieldPanel, TabbedInterface, ObjectList
-from wagtail.images.models import Image
+from holy_marriage_backend.images.models import CustomImage as Image
 # 暂时注释掉workflow相关代码，先实现基本的权限控制
 # from wagtail.models import WorkflowMixin
 # from wagtail.workflows import Workflow, Task
