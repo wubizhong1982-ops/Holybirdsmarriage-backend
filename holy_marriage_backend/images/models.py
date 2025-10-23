@@ -13,6 +13,15 @@ class CustomImage(AbstractImage):
         help_text="图片的替代文本，用于无障碍访问"
     )
     
+    # Wagtail需要的admin_form_fields
+    admin_form_fields = (
+        'title',
+        'file',
+        'collection',
+        'tags',
+        'alt_text',
+    )
+    
     class Meta:
         verbose_name = "图片"
         verbose_name_plural = "图片"

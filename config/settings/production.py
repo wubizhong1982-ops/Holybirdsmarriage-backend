@@ -117,14 +117,70 @@ SECURE_CONTENT_TYPE_NOSNIFF = env.bool(
 
 # STATIC & MEDIA
 # ------------------------
+# 添加django-storages支持
+INSTALLED_APPS += ["storages"]
+
+# Cloudflare R2 Storage Configuration
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
+        "OPTIONS": {
+            "bucket_name": env("R2_BUCKET_NAME"),
+            "region_name": "auto",
+            "endpoint_url": env("R2_ENDPOINT_URL"),
+            "access_key": env("R2_ACCESS_KEY_ID"),
+            "secret_key": env("R2_SECRET_ACCESS_KEY"),
+            "file_overwrite": False,
+            "default_acl": "public-read",  # 设置为公共读取
+            "querystring_auth": False,  # 不使用预签名URL
+            "custom_domain": "pub-e1332821f7ab4f77a298e9bc9e7e63e7.r2.dev",
+            "use_ssl": True,
+        },
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
     },
 }
+
+# 媒体文件URL配置
+MEDIA_URL = env("R2_PUBLIC_URL", default="https://pub-e1332821f7ab4f77a298e9bc9e7e63e7.r2.dev/")
+
+# 媒体文件根目录配置（使用R2时不需要本地目录）
+MEDIA_ROOT = None
+
+# Wagtail图片存储配置
+# ------------------------------------------------------------------------------
+# 配置Wagtail图片使用R2存储
+WAGTAILIMAGES_FORMAT_CONVERSIONS = {
+    'bmp': 'jpeg',
+    'webp': 'jpeg',
+}
+
+# 确保Wagtail图片使用R2存储
+WAGTAILIMAGES_EXTENSIONS = ['gif', 'jpg', 'jpeg', 'png', 'webp', 'svg']
+
+# 图片处理配置
+WAGTAILIMAGES_JPEG_QUALITY = 85
+WAGTAILIMAGES_WEBP_QUALITY = 85
+
+# 使用自定义图片模型
+WAGTAILIMAGES_IMAGE_MODEL = 'images.CustomImage'
+
+# Wagtail图片处理配置
+WAGTAILIMAGES_INDEX_VIEWS = True
+WAGTAILIMAGES_DELETE_ORPHANED_IMAGES = True
+
+# 图片缓存配置
+WAGTAILIMAGES_CACHE_BACKEND = 'default'
+
+# 图片处理后端配置
+WAGTAILIMAGES_BACKEND = 'wagtail.images.backends.pillow.PillowBackend'
+
+# 确保图片URL正确生成
+WAGTAILIMAGES_SERVE_METHOD = 'direct'
+
+# 禁用AWS S3文件覆盖警告
+AWS_S3_FILE_OVERWRITE = False
 
 # EMAIL
 # ------------------------------------------------------------------------------

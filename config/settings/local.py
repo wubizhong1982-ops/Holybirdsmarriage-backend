@@ -119,12 +119,14 @@ STORAGES = {
         "OPTIONS": {
             "bucket_name": env("R2_BUCKET_NAME", default="holy-marriage"),
             "region_name": "auto",
-            "endpoint_url": env("R2_ENDPOINT_URL"),
-            "access_key": env("R2_ACCESS_KEY_ID"),
-            "secret_key": env("R2_SECRET_ACCESS_KEY"),
+            "endpoint_url": env("R2_ENDPOINT_URL", default="https://e93c946ccfd4cff4d32f4eec14e853f3.r2.cloudflarestorage.com"),
+            "access_key": env("R2_ACCESS_KEY_ID", default="b2f9910ab51390d3176f380fdb67cd46"),
+            "secret_key": env("R2_SECRET_ACCESS_KEY", default="57e6daea1e751197d8d764ffc1e5895b06027a9bffb9786e804243b6b05e30d5"),
             "file_overwrite": False,
-            "default_acl": "public-read",
-            "querystring_auth": False,  # 不添加认证参数到URL
+            "default_acl": "public-read",  # 设置为公共读取
+            "querystring_auth": False,  # 不使用预签名URL
+            "custom_domain": "pub-e1332821f7ab4f77a298e9bc9e7e63e7.r2.dev",
+            "use_ssl": True,
         },
     },
     "staticfiles": {
@@ -134,6 +136,9 @@ STORAGES = {
 
 # 媒体文件URL配置
 MEDIA_URL = env("R2_PUBLIC_URL", default="https://holy-marriage.e93c946ccfd4cff4d32f4eec14e853f3.r2.cloudflarestorage.com/")
+
+# 媒体文件根目录配置（使用R2时不需要本地目录）
+MEDIA_ROOT = None
 
 # Wagtail图片存储配置
 # ------------------------------------------------------------------------------
@@ -152,6 +157,22 @@ WAGTAILIMAGES_WEBP_QUALITY = 85
 
 # 使用自定义图片模型
 WAGTAILIMAGES_IMAGE_MODEL = 'images.CustomImage'
+
+# Wagtail图片处理配置
+WAGTAILIMAGES_INDEX_VIEWS = True
+WAGTAILIMAGES_DELETE_ORPHANED_IMAGES = True
+
+# 图片缓存配置
+WAGTAILIMAGES_CACHE_BACKEND = 'default'
+
+# 图片处理后端配置
+WAGTAILIMAGES_BACKEND = 'wagtail.images.backends.pillow.PillowBackend'
+
+# 确保图片URL正确生成
+WAGTAILIMAGES_SERVE_METHOD = 'direct'
+
+# 禁用AWS S3文件覆盖警告
+AWS_S3_FILE_OVERWRITE = False
 
 # django-extensions
 # ------------------------------------------------------------------------------

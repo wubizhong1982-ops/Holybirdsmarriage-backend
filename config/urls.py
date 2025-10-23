@@ -38,8 +38,8 @@ urlpatterns = [
     path("", include(wagtail_urls)),
     # Your stuff: custom urls includes go here
     # ...
-    # Media files
-    *static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT),
+    # Media files (only serve locally if not using cloud storage)
+    *([] if not settings.MEDIA_ROOT else static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)),
 ]
 
 # API URLS

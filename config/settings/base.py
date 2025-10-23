@@ -18,7 +18,7 @@ if READ_DOT_ENV_FILE:
     # 也尝试读取 .env.local 文件
     env.read_env(str(BASE_DIR / ".env.local"))
     # 读取 .envs 目录下的环境文件
-    env.read_env(str(BASE_DIR / ".envs" / "local" / "django"))
+    env.read_env(str(BASE_DIR / ".envs" / "local" / ".django"))
 
 # GENERAL
 # ------------------------------------------------------------------------------
