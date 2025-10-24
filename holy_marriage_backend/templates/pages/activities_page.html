@@ -21,17 +21,7 @@
                 {{ page.page_title }}
             </h1>
             
-            <!-- 语言切换按钮 -->
-            <div class="btn-group" role="group">
-                <a href="{{ page.url }}" 
-                   class="btn btn-sm {% if language == 'zh' %}btn-primary{% else %}btn-outline-primary{% endif %}">
-                    中文
-                </a>
-                <a href="{{ page.url }}en/" 
-                   class="btn btn-sm {% if language == 'en' %}btn-primary{% else %}btn-outline-primary{% endif %}">
-                    EN
-                </a>
-            </div>
+           
         </div>
     </div>
 </nav>
@@ -215,7 +205,7 @@
                                                         {{ activity.location }}
                                                     </small>
                                                 {% endif %}
-                                                <a href="{% url 'activity_detail' activity.activity_id %}" 
+                                                <a href="{{ activity.url }}" 
                                                    class="btn btn-primary btn-sm">
                                                     查看详情 <i class="fas fa-arrow-right ms-1"></i>
                                                 </a>
@@ -266,7 +256,7 @@
                                                         {{ activity.location }}
                                                     </small>
                                                 {% endif %}
-                                                <a href="{% url 'activity_detail' activity.activity_id %}" 
+                                                <a href="{{ activity.url }}" 
                                                    class="btn btn-secondary btn-sm">
                                                     查看详情 <i class="fas fa-arrow-right ms-1"></i>
                                                 </a>

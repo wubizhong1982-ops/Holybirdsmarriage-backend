@@ -139,7 +139,13 @@ class StaticPageDetailView(DetailView):
     def get_context_data(self, **kwargs):
         """添加语言上下文"""
         context = super().get_context_data(**kwargs)
-        context['language'] = self.kwargs.get('language', 'zh')  # 默认为中文
+        
+        # 通过URL参数判定语言，例如 ?lang=en 或 ?language=en
+        language = self.request.GET.get('lang', self.request.GET.get('language', 'zh'))
+        if language not in ['zh', 'en']:
+            language = 'zh'  # 默认中文
+            
+        context['language'] = language
         return context
 
 
@@ -180,6 +186,7 @@ class ActivitiesPageDetailView(DetailView):
         page = self.get_object()
         context['future_activities'] = page.get_future_activities()
         context['past_activities'] = page.get_past_activities()
+        context['all_activities'] = page.get_all_activities()
         
         return context
 

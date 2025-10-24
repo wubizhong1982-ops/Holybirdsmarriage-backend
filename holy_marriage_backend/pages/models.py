@@ -197,6 +197,13 @@ class ActivityPage(Page):
         ('document', DocumentChooserBlock(label="文档")),
     ], use_json_field=True, blank=True, verbose_name="页面内容 (英文)")
     
+    # 标题（英文）
+    title_en = models.CharField(
+        max_length=255, 
+        blank=True, 
+        verbose_name="页面标题 (英文)"
+    )
+    
     # 摘要（用于列表显示）（英文）
     summary_en = models.TextField(
         max_length=500, 
@@ -221,6 +228,7 @@ class ActivityPage(Page):
             FieldPanel('content'),
         ], heading="内容 (中文)"),
         ObjectList([
+            FieldPanel('title_en'),
             FieldPanel('summary_en'),
             FieldPanel('content_en'),
         ], heading="内容 (英文)"),
@@ -272,13 +280,21 @@ class ActivityPage(Page):
         """重写完整URL生成方法"""
         if request:
             return request.build_absolute_uri(self.get_url(request))
-        return f"http://localhost:8000/activity/{self.activity_id}/"
+        return f"http://localhost:8000{self.url}"
     
-    def route(self, request, path_components):
-        """重写路由方法，确保使用自定义URL"""
-        # 对于ActivityPage，我们使用自定义的URL路由
-        # 这个方法确保Wagtail不会尝试使用默认的页面路由
-        return self, [], {}
+    def serve(self, request):
+        """使用自定义视图渲染页面 - 支持中英文切换"""
+        from .views import ActivityPageDetailView
+        view = ActivityPageDetailView()
+        view.request = request
+        
+        # 通过URL参数判定语言，例如 ?lang=en 或 ?language=en
+        language = request.GET.get('lang', request.GET.get('language', 'zh'))
+        if language not in ['zh', 'en']:
+            language = 'zh'  # 默认中文
+        
+        view.kwargs = {'activity_id': self.activity_id, 'language': language}
+        return view.get(request)
 
     def __str__(self):
         return self.title
@@ -357,7 +373,7 @@ class ActivitiesPage(Page):
 
     def get_activities(self, activity_type=None):
         """获取活动列表"""
-        activities = ActivityPage.objects.live().public()
+        activities = ActivityPage.objects.live()
         if activity_type:
             activities = activities.filter(activity_type=activity_type)
         return activities.order_by('-start_date', '-first_published_at')
@@ -369,6 +385,10 @@ class ActivitiesPage(Page):
     def get_past_activities(self):
         """获取往期活动"""
         return self.get_activities('past')
+    
+    def get_all_activities(self):
+        """获取所有活动"""
+        return ActivityPage.objects.live().order_by('-start_date', '-first_published_at')
 
     class Meta:
         verbose_name = "活动列表页面"
@@ -380,6 +400,14 @@ class ActivitiesPage(Page):
     
     template = "pages/activities_page.html"
 
+    def serve(self, request):
+        """使用自定义视图渲染页面"""
+        from .views import ActivitiesPageDetailView
+        view = ActivitiesPageDetailView()
+        view.request = request
+        view.kwargs = {'slug': self.slug}
+        return view.get(request)
+    
     def __str__(self):
         return self.title
 
@@ -421,6 +449,13 @@ class StaticPage(Page):
         ('document', DocumentChooserBlock(label="文档")),
     ], use_json_field=True, blank=True, verbose_name="页面内容 (英文)")
     
+    # 标题（英文）
+    title_en = models.CharField(
+        max_length=255, 
+        blank=True, 
+        verbose_name="页面标题 (英文)"
+    )
+    
     # 摘要（用于列表显示）（英文）
     summary_en = models.TextField(
         max_length=500, 
@@ -437,6 +472,7 @@ class StaticPage(Page):
             FieldPanel('content'),
         ], heading="内容 (中文)"),
         ObjectList([
+            FieldPanel('title_en'),
             FieldPanel('summary_en'),
             FieldPanel('content_en'),
         ], heading="内容 (英文)"),

@@ -18,7 +18,11 @@
             
             <!-- 页面标题 -->
             <h1 class="navbar-brand mb-0 flex-grow-1 text-center text-truncate">
-                {{ page.title }}
+                {% if language == 'en' and page.title_en %}
+                    {{ page.title_en }}
+                {% else %}
+                    {{ page.title }}
+                {% endif %}
             </h1>
             
             
