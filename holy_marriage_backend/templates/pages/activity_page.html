@@ -1,34 +1,14 @@
 {% extends "base.html" %}
 {% load wagtailcore_tags wagtailimages_tags %}
+{% load i18n %}
 
 {% block title %}{{ page.title }} - Holy Marriage{% endblock %}
 
 {% block bodyclass %}activity-page{% endblock %}
 
 {% block body %}
-<!-- 活动页面专用导航栏 -->
-<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top">
-    <div class="container px-5 px-lg-20">
-        <div class="d-flex w-100 align-items-center">
-            <!-- 返回按钮 -->
-            <a href="javascript:history.back()" class="btn btn-outline-primary btn-sm me-3">
-                <i class="fas fa-arrow-left me-1"></i>
-                返回
-            </a>
-            
-            <!-- 页面标题 -->
-            <h1 class="navbar-brand mb-0 flex-grow-1 text-center text-truncate">
-                {% if language == 'en' and page.title_en %}
-                    {{ page.title_en }}
-                {% else %}
-                    {{ page.title }}
-                {% endif %}
-            </h1>
-            
-            
-        </div>
-    </div>
-</nav>
+<!-- 使用导航栏组件 -->
+{% include "components/nav_header.html" %}
 
 <!-- 页面内容 -->
 <div class="activity-content">
@@ -84,10 +64,17 @@
                                 <div class="bg-primary bg-gradient rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
                                     <i class="fas fa-calendar-alt text-white fs-5"></i>
                                 </div>
-                                <h5 class="card-title text-primary">活动时间</h5>
-                                <p class="card-text mb-1">{{ page.start_date|date:"Y年m月d日 H:i" }}</p>
-                                {% if page.end_date %}
-                                    <small class="text-muted">至 {{ page.end_date|date:"Y年m月d日 H:i" }}</small>
+                                <h5 class="card-title text-primary">{% trans "Event Time" %}</h5>
+                                {% if language == 'en' %}
+                                    <p class="card-text mb-1">{{ page.start_date|date:"M d, Y H:i" }}</p>
+                                    {% if page.end_date %}
+                                        <small class="text-muted">to {{ page.end_date|date:"M d, Y H:i" }}</small>
+                                    {% endif %}
+                                {% else %}
+                                    <p class="card-text mb-1">{{ page.start_date|date:"Y年m月d日 H:i" }}</p>
+                                    {% if page.end_date %}
+                                        <small class="text-muted">至 {{ page.end_date|date:"Y年m月d日 H:i" }}</small>
+                                    {% endif %}
                                 {% endif %}
                             </div>
                         </div>
@@ -101,7 +88,7 @@
                                 <div class="bg-success bg-gradient rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
                                     <i class="fas fa-map-marker-alt text-white fs-5"></i>
                                 </div>
-                                <h5 class="card-title text-success">活动地点</h5>
+                                <h5 class="card-title text-success">{% trans "Location" %}</h5>
                                 <p class="card-text">{{ page.location }}</p>
                             </div>
                         </div>
@@ -115,7 +102,7 @@
                                 <div class="bg-warning bg-gradient rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
                                     <i class="fas fa-tag text-white fs-5"></i>
                                 </div>
-                                <h5 class="card-title text-warning">活动费用</h5>
+                                <h5 class="card-title text-warning">{% trans "Cost" %}</h5>
                                 <p class="card-text">¥{{ page.cost }}</p>
                             </div>
                         </div>
@@ -127,8 +114,8 @@
                                 <div class="bg-warning bg-gradient rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
                                     <i class="fas fa-tag text-white fs-5"></i>
                                 </div>
-                                <h5 class="card-title text-warning">活动花费</h5>
-                                <p class="card-text">免费活动</p>
+                                <h5 class="card-title text-warning">{% trans "Cost" %}</h5>
+                                <p class="card-text">{% trans "Free Event" %}</p>
                             </div>
                         </div>
                     </div>
@@ -140,7 +127,7 @@
                                 <div class="bg-info bg-gradient rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
                                     <i class="fas fa-hashtag text-white fs-5"></i>
                                 </div>
-                                <h5 class="card-title text-info">活动编号</h5>
+                                <h5 class="card-title text-info">{% trans "Event ID" %}</h5>
                                 <p class="card-text font-monospace">{{ page.activity_id }}</p>
                             </div>
                         </div>
@@ -192,7 +179,7 @@
                                 {% elif block.block_type == 'document' %}
                                     <div class="text-center">
                                         <a href="{{ block.value.url }}" class="btn btn-primary btn-lg px-4 py-3" target="_blank">
-                                            <i class="fas fa-download me-2"></i>下载文档
+                                            <i class="fas fa-download me-2"></i>{% trans "Download Document" %}
                                         </a>
                                     </div>
                                 {% endif %}
@@ -241,7 +228,7 @@
                                 {% elif block.block_type == 'document' %}
                                     <div class="text-center">
                                         <a href="{{ block.value.url }}" class="btn btn-primary btn-lg px-4 py-3" target="_blank">
-                                            <i class="fas fa-download me-2"></i>下载文档
+                                            <i class="fas fa-download me-2"></i>{% trans "Download Document" %}
                                         </a>
                                     </div>
                                 {% endif %}

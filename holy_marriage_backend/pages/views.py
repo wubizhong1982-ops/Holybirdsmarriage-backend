@@ -4,6 +4,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import TemplateView, DetailView
 from django.http import Http404
+from django.utils import translation
 from .models import HomePage, ActivityPage, StaticPage, ContentModule, ActivitiesPage
 from .serializers import (
     HomePageSerializer, ActivityPageSerializer, 
@@ -104,7 +105,19 @@ class ActivityPageDetailView(DetailView):
     def get_context_data(self, **kwargs):
         """添加语言上下文"""
         context = super().get_context_data(**kwargs)
-        context['language'] = self.kwargs.get('language', 'zh')  # 默认为中文
+        
+        # 通过URL参数判定语言
+        language = self.request.GET.get('lang', self.request.GET.get('language', 'zh'))
+        if language not in ['zh', 'en']:
+            language = 'zh'  # 默认中文
+        
+        # 设置Django的语言环境
+        if language == 'en':
+            translation.activate('en')
+        else:
+            translation.activate('zh-cn')
+        
+        context['language'] = language
         return context
 
 
@@ -140,11 +153,17 @@ class StaticPageDetailView(DetailView):
         """添加语言上下文"""
         context = super().get_context_data(**kwargs)
         
-        # 通过URL参数判定语言，例如 ?lang=en 或 ?language=en
+        # 通过URL参数判定语言
         language = self.request.GET.get('lang', self.request.GET.get('language', 'zh'))
         if language not in ['zh', 'en']:
             language = 'zh'  # 默认中文
-            
+        
+        # 设置Django的语言环境
+        if language == 'en':
+            translation.activate('en')
+        else:
+            translation.activate('zh-cn')
+        
         context['language'] = language
         return context
 

@@ -292,3 +292,24 @@ msgstr "信息更新成功"
 #~ msgstr ""
 #~ "<strong>注意：</strong>您仍然可以 <a href=\"%(email_url)s\">更改您的电子邮"
 #~ "箱地址</a>。"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Event Time"
+msgstr "活动时间"
+
+msgid "Location"
+msgstr "活动地点"
+
+msgid "Cost"
+msgstr "活动费用"
+
+msgid "Free Event"
+msgstr "免费活动"
+
+msgid "Event ID"
+msgstr "活动编号"
+
+msgid "Download Document"
+msgstr "下载文档"
