@@ -4,7 +4,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import TemplateView, DetailView
 from django.http import Http404
-from .models import HomePage, ActivityPage, StaticPage, ContentModule
+from .models import HomePage, ActivityPage, StaticPage, ContentModule, ActivitiesPage
 from .serializers import (
     HomePageSerializer, ActivityPageSerializer, 
     StaticPageSerializer, ContentModuleSerializer
@@ -140,6 +140,47 @@ class StaticPageDetailView(DetailView):
         """添加语言上下文"""
         context = super().get_context_data(**kwargs)
         context['language'] = self.kwargs.get('language', 'zh')  # 默认为中文
+        return context
+
+
+class ActivitiesPageDetailView(DetailView):
+    """活动列表页面详情视图 - 支持中英文切换"""
+    model = ActivitiesPage
+    template_name = "pages/activities_page.html"
+    context_object_name = "page"
+    slug_field = "slug"
+    slug_url_kwarg = "slug"
+    
+    def get_object(self, queryset=None):
+        """根据slug获取对象"""
+        slug = self.kwargs.get(self.slug_url_kwarg)
+        if slug is None:
+            raise AttributeError(
+                "Generic detail view %s must be called with either an object "
+                "pk or a slug in the URLconf." % self.__class__.__name__
+            )
+        
+        if queryset is None:
+            queryset = self.get_queryset()
+        
+        try:
+            # 获取已发布的活动列表页面
+            obj = queryset.live().public().get(**{self.slug_field: slug})
+        except self.model.DoesNotExist:
+            raise Http404("No %s found matching the query" % self.model._meta.verbose_name)
+        
+        return obj
+    
+    def get_context_data(self, **kwargs):
+        """添加语言上下文和活动数据"""
+        context = super().get_context_data(**kwargs)
+        context['language'] = self.kwargs.get('language', 'zh')  # 默认为中文
+        
+        # 添加活动数据
+        page = self.get_object()
+        context['future_activities'] = page.get_future_activities()
+        context['past_activities'] = page.get_past_activities()
+        
         return context
 
 

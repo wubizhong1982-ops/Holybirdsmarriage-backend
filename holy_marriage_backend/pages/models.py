@@ -126,6 +126,11 @@ class HomePage(Page):
 
 class ActivityPage(Page):
     """活动页面模型 - 支持模块化内容"""
+    
+    # 设置父页面类型限制 - 只能作为ActivitiesPage的子页面！！！
+    parent_page_types = ['pages.ActivitiesPage']
+    subpage_types = []
+    
     # 活动ID（自动生成）
     activity_id = models.CharField(
         max_length=100,
@@ -263,15 +268,117 @@ class ActivityPage(Page):
         
         super().save(*args, **kwargs)
 
-    def get_url(self, request=None):
-        """重写URL生成方法，返回自定义的URL路径"""
-        return f"/events/activity/{self.activity_id}/"
-
     def get_full_url(self, request=None):
         """重写完整URL生成方法"""
         if request:
             return request.build_absolute_uri(self.get_url(request))
-        return f"http://localhost:8000/events/activity/{self.activity_id}/"
+        return f"http://localhost:8000/activity/{self.activity_id}/"
+    
+    def route(self, request, path_components):
+        """重写路由方法，确保使用自定义URL"""
+        # 对于ActivityPage，我们使用自定义的URL路由
+        # 这个方法确保Wagtail不会尝试使用默认的页面路由
+        return self, [], {}
+
+    def __str__(self):
+        return self.title
+
+
+class ActivitiesPage(Page):
+    """活动列表页面模型 - 展示所有活动"""
+    
+    # 页面标题和描述
+    page_title = models.CharField(
+        max_length=255, 
+        default="精彩活动",
+        verbose_name="页面标题"
+    )
+    
+    page_subtitle = models.TextField(
+        max_length=500,
+        blank=True,
+        verbose_name="页面副标题"
+    )
+    
+    # 封面图片
+    cover_image = models.ForeignKey(
+        Image,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+        verbose_name="封面图片"
+    )
+    
+    # 页面内容（中文）
+    content = StreamField([
+        ('text_block', TextBlock()),
+        ('image_block', ImageBlock()),
+        ('heading', CharBlock(form_classname="title", label="标题")),
+        ('image', ImageChooserBlock(label="图片")),
+        ('document', DocumentChooserBlock(label="文档")),
+    ], use_json_field=True, blank=True, verbose_name="页面内容")
+    
+    # 页面内容（英文）
+    content_en = StreamField([
+        ('text_block', TextBlock()),
+        ('image_block', ImageBlock()),
+        ('heading', CharBlock(form_classname="title", label="标题")),
+        ('image', ImageChooserBlock(label="图片")),
+        ('document', DocumentChooserBlock(label="文档")),
+    ], use_json_field=True, blank=True, verbose_name="页面内容 (英文)")
+
+    # 自定义编辑界面
+    edit_handler = TabbedInterface([
+        ObjectList([
+            FieldPanel('title'),
+            FieldPanel('page_title'),
+            FieldPanel('page_subtitle'),
+            FieldPanel('cover_image'),
+            FieldPanel('content'),
+        ], heading="内容 (中文)"),
+        ObjectList([
+            FieldPanel('content_en'),
+        ], heading="内容 (英文)"),
+        ObjectList([
+            FieldPanel('seo_title'),
+            FieldPanel('search_description'),
+        ], heading="推广"),
+        ObjectList(Page.settings_panels, heading="设置"),
+    ])
+
+    def can_publish(self, user):
+        """只有superuser才能发布页面"""
+        return user.is_superuser
+    
+    def can_unpublish(self, user):
+        """只有superuser才能取消发布页面"""
+        return user.is_superuser
+
+    def get_activities(self, activity_type=None):
+        """获取活动列表"""
+        activities = ActivityPage.objects.live().public()
+        if activity_type:
+            activities = activities.filter(activity_type=activity_type)
+        return activities.order_by('-start_date', '-first_published_at')
+
+    def get_future_activities(self):
+        """获取未来活动"""
+        return self.get_activities('future')
+
+    def get_past_activities(self):
+        """获取往期活动"""
+        return self.get_activities('past')
+
+    class Meta:
+        verbose_name = "活动列表页面"
+        verbose_name_plural = "活动列表页面"
+        permissions = [
+            ("can_publish_activitiespage", "Can publish activities pages"),
+            ("can_unpublish_activitiespage", "Can unpublish activities pages"),
+        ]
+    
+    template = "pages/activities_page.html"
 
     def __str__(self):
         return self.title

@@ -162,7 +162,7 @@
                                         {% image block.value.image width-800 as img %}
                                         <div class="card border-0 overflow-hidden d-flex align-items-center justify-content-center">
                                             <img src="{{ img.url }}" 
-                                                 alt="{{ block.value.caption|default:block.value.image.title }}" 
+                                                 alt="{% if block.value.caption %}{{ block.value.caption }}{% elif block.value.image %}{{ block.value.image.title }}{% else %}Image{% endif %}" 
                                                  class="img-fluid"
                                                  style="max-width: {{ block.value.width_percentage }}%;">
                                             {% if block.value.caption %}
@@ -211,7 +211,7 @@
                                         {% image block.value.image width-800 as img %}
                                         <div class="card border-0 overflow-hidden d-flex align-items-center justify-content-center">
                                             <img src="{{ img.url }}" 
-                                                 alt="{{ block.value.caption|default:block.value.image.title }}" 
+                                                 alt="{% if block.value.caption %}{{ block.value.caption }}{% elif block.value.image %}{{ block.value.image.title }}{% else %}Image{% endif %}" 
                                                  class="img-fluid"
                                                  style="max-width: {{ block.value.width_percentage }}%;">
                                             {% if block.value.caption %}

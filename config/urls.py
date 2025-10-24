@@ -34,8 +34,10 @@ urlpatterns = [
     # User management
     path("users/", include("holy_marriage_backend.users.urls", namespace="users")),
     path("accounts/", include("allauth.urls")),
-    # Wagtail pages
+    # Wagtail pages - must be before custom URLs to avoid conflicts
     path("", include(wagtail_urls)),
+    # Custom pages URLs - after Wagtail URLs
+    path("", include("holy_marriage_backend.pages.urls")),
     # Your stuff: custom urls includes go here
     # ...
     # Media files (only serve locally if not using cloud storage)
