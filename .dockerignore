@@ -89,7 +89,3 @@ holy_marriage_backend/media/
 # Documentation
 docs/
 *.md
-
-# Temporary files
-tmp/
-temp/

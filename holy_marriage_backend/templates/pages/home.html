@@ -1,7 +1,174 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block content %}
-<h1>test home page</h1>
+<div class="container-fluid px-4 py-4">
+    <!-- 页面标题 -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <h2 class="mb-1" style="color: #e0e0e0;">
+                        鹊桥联姻管理后台
+                    </h2>
+                    <p class="mb-0" style="color: #a0aec0;">欢迎回来，{{ user.name|default:user.email }}</p>
+                </div>
+                <div class="text-end">
+                    <small style="color: #a0aec0;">
+                        <i class="fas fa-calendar-alt me-1"></i>
+                        {{ user.date_joined|date:"Y年m月d日" }}
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 问卷部分 -->
+    {% if has_questionnaires %}
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="d-flex align-items-center mb-3">
+                    <h4 class="mb-0" style="color: #e0e0e0;">
+                        用户注册问卷
+                    </h4>
+                </div>
+
+                {% for data in questionnaire_data %}
+                    {% include 'components/questionnaire_card.html' with questionnaire=data.questionnaire sections=data.sections %}
+                {% endfor %}
+            </div>
+        </div>
+    {% else %}
+        <!-- 空状态 -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568;">
+                    <div class="card-body text-center py-5">
+                        <i class="fas fa-clipboard-list fa-4x mb-3" style="color: #718096;"></i>
+                        <h5 style="color: #cbd5e0;">暂无问卷</h5>
+                        <p style="color: #a0aec0;">系统当前没有问卷</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- 统计卡片区域 -->
+    <div class="row g-3">
+        <!-- 用户统计 -->
+        <div class="col-md-6 col-lg-3">
+            <div class="card border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568;">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="icon-box" style="background: rgba(102, 126, 234, 0.1); color: #667eea;">
+                                <i class="fas fa-users fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="mb-1" style="color: #a0aec0;">总用户数</h6>
+                            <h3 class="mb-0" style="color: #e0e0e0;">--</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 今日访问 -->
+        <div class="col-md-6 col-lg-3">
+            <div class="card border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568;">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="icon-box" style="background: rgba(72, 187, 120, 0.1); color: #48bb78;">
+                                <i class="fas fa-chart-line fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="mb-1" style="color: #a0aec0;">今日访问</h6>
+                            <h3 class="mb-0" style="color: #e0e0e0;">--</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 活跃问卷 -->
+        <div class="col-md-6 col-lg-3">
+            <div class="card border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568;">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="icon-box" style="background: rgba(66, 153, 225, 0.1); color: #4299e1;">
+                                <i class="fas fa-clipboard-check fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="mb-1" style="color: #a0aec0;">活跃问卷</h6>
+                            <h3 class="mb-0" style="color: #e0e0e0;">{{ questionnaire_data|length }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 待处理 -->
+        <div class="col-md-6 col-lg-3">
+            <div class="card border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568;">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="icon-box" style="background: rgba(237, 137, 54, 0.1); color: #ed8936;">
+                                <i class="fas fa-bell fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="mb-1" style="color: #a0aec0;">待处理</h6>
+                            <h3 class="mb-0" style="color: #e0e0e0;">--</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* 图标盒子样式 */
+.icon-box {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* 卡片悬停效果 - 暗色主题 */
+.card {
+    transition: all 0.3s ease;
+}
+
+.card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 0.5rem 1rem rgba(102, 126, 234, 0.2) !important;
+}
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+    .container-fluid {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+}
+
+/* 链接颜色调整 */
+a {
+    color: #667eea;
+}
+
+a:hover {
+    color: #764ba2;
+}
+</style>
 {% endblock content %}
-
-

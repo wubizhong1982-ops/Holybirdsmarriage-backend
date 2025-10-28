@@ -7,8 +7,10 @@ from pathlib import Path
 
 def main():
     """Run administrative tasks."""
+    # 设置 Django 使用哪个配置文件，默认值: config.settings.local，如果环境变量 DJANGO_SETTINGS_MODULE 不存在，就设置为这个值
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.local")
 
+    # 尝试导入 Django 的 execute_from_command_line 函数，用于执行管理命令
     try:
         from django.core.management import execute_from_command_line  # noqa: PLC0415
     except ImportError as exc:

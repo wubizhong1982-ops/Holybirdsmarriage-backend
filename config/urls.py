@@ -17,15 +17,10 @@ from holy_marriage_backend.pages.views import HomeView
 urlpatterns = [
     # 测试页面 - 不需要登录
     path("test/", TemplateView.as_view(template_name="pages/about.html"), name="test"),
-    # 根路径 - 临时改为不需要登录的简单页面
-    path("", TemplateView.as_view(template_name="pages/about.html"), name="home"),
-    # 需要登录的首页
-    path("dashboard/", HomeView.as_view(), name="dashboard"),
-    path(
-        "about/",
-        TemplateView.as_view(template_name="pages/about.html"),
-        name="about",
-    ),
+    # 根路径 - 使用需要登录的管理首页
+    path("", HomeView.as_view(), name="home"),
+    # 关于页面
+    path("about/", TemplateView.as_view(template_name="pages/about.html"), name="about"),
     # Django Admin, use {% url 'admin:index' %}
     path(settings.ADMIN_URL, admin.site.urls),
     # Wagtail CMS Admin
@@ -34,19 +29,7 @@ urlpatterns = [
     # User management
     path("users/", include("holy_marriage_backend.users.urls", namespace="users")),
     path("accounts/", include("allauth.urls")),
-    # Wagtail pages - must be before custom URLs to avoid conflicts
-    path("", include(wagtail_urls)),
-    # Custom pages URLs - after Wagtail URLs
-    path("", include("holy_marriage_backend.pages.urls")),
-    # Your stuff: custom urls includes go here
-    # ...
-    # Media files (only serve locally if not using cloud storage)
-    *([] if not settings.MEDIA_ROOT else static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)),
-]
-
-# API URLS
-urlpatterns += [
-    # API base url
+    # API URLS - must be before Wagtail URLs to avoid conflicts
     path("api/", include("config.api_router")),
     # DRF auth token
     path("api/auth-token/", obtain_auth_token, name="obtain_auth_token"),
@@ -56,6 +39,14 @@ urlpatterns += [
         SpectacularSwaggerView.as_view(url_name="api-schema"),
         name="api-docs",
     ),
+    # Wagtail pages - must be after API URLs to avoid conflicts
+    path("", include(wagtail_urls)),
+    # Custom pages URLs - after Wagtail URLs
+    path("", include("holy_marriage_backend.pages.urls")),
+    # Your stuff: custom urls includes go here
+    # ...
+    # Media files (only serve locally if not using cloud storage)
+    *([] if not settings.MEDIA_ROOT else static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)),
 ]
 
 if settings.DEBUG:

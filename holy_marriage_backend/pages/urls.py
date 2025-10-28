@@ -4,7 +4,7 @@ from .views import HomeView, HomePageViewSet, ActivityPageViewSet, StaticPageVie
 
 router = DefaultRouter()
 router.register(r'homepage', HomePageViewSet)
-router.register(r'api/activities', ActivityPageViewSet)  # 改为api/activities避免与Wagtail路由冲突
+router.register(r'activities', ActivityPageViewSet)  # 活动API路由
 router.register(r'static-pages', StaticPageViewSet)
 router.register(r'content-modules', ContentModuleViewSet)
 

@@ -32,7 +32,7 @@
   <link href="{% static 'css/project.css' %}" rel="stylesheet" />
 
 
-{% endblock css %}
+  {% endblock css %}
 <!-- Le javascript
     ================================================== -->
 {# Placed at the top of the document so pages load faster with defer #}
@@ -56,10 +56,10 @@
 
 {% endblock javascript %}
 </head>
-<body class="{% block bodyclass %}{% endblock bodyclass %}">
+<body class="dark-theme" style="background-color: #1a1a2e; min-height: 100vh; color: #e0e0e0;">
   {% block body %}
   <div class="mb-1">
-    <nav class="navbar navbar-expand-md navbar-light bg-light">
+    <nav class="navbar navbar-expand-md navbar-dark" style="background: linear-gradient(135deg, #16213e 0%, #0f3460 100%);">
       <div class="container-fluid">
         <button class="navbar-toggler navbar-toggler-right"
                 type="button"
@@ -105,7 +105,7 @@
       </div>
     </nav>
   </div>
-  <div class="container">
+  <div class="container" style="background-color: transparent;">
     {% if messages %}
       {% for message in messages %}
         <div class="alert alert-dismissible {% if message.tags %}alert-{{ message.tags }}{% endif %}">

@@ -1,0 +1,201 @@
+from django.db import models
+
+# ==============================================================================
+# ENUM CHOICES - 根据数据库实际枚举定义
+# ==============================================================================
+
+# 问题类型枚举 / 答案类型枚举（共享同一个枚举）
+QUESTION_TYPE_CHOICES = [
+    ('short_text', '简短文本'),
+    ('single_choice', '单选题'),
+    ('multi_choice', '多选题'),
+    ('range', '范围'),
+]
+
+# 问卷章节状态枚举
+QUESTIONNAIRE_STATUS_CHOICES = [
+    ('not_started', '未开始'),
+    ('incompleted', '未完成'),
+    ('completed', '已完成'),
+]
+
+# ==============================================================================
+# MODELS
+# ==============================================================================
+
+class Clients(models.Model):
+    id = models.UUIDField(primary_key=True)
+    username = models.TextField(unique=True, blank=True, null=True)
+    password_hash = models.TextField()
+    phone = models.TextField(blank=True, null=True)
+    email = models.TextField(unique=True, blank=True, null=True)
+    is_verified = models.BooleanField()
+    avatar_url = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'clients'
+
+    def __str__(self):
+        return f"{self.username or self.email or self.id}"
+
+
+class QuestionOptions(models.Model):
+    id = models.UUIDField(primary_key=True)
+    question = models.ForeignKey('Questions', models.DO_NOTHING)
+    order_index = models.IntegerField()
+    label = models.TextField()
+    value = models.TextField(blank=True, null=True)
+    is_active = models.BooleanField()
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'question_options'
+        unique_together = (('question', 'order_index'),)
+
+    def __str__(self):
+        return f"{self.label}"
+
+
+class QuestionnaireSections(models.Model):
+    id = models.UUIDField(primary_key=True)
+    questionnaire = models.ForeignKey('Questionnaires', models.DO_NOTHING)
+    key = models.TextField()
+    name = models.TextField()
+    cn_name = models.TextField(blank=True, null=True)
+    order_index = models.IntegerField()
+    is_active = models.BooleanField()
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'questionnaire_sections'
+        unique_together = (('questionnaire', 'key'), ('questionnaire', 'order_index'),)
+
+    def __str__(self):
+        return f"{self.name or self.cn_name or self.key}"
+
+
+class Questionnaires(models.Model):
+    id = models.UUIDField(primary_key=True)
+    name = models.TextField(unique=True)
+    cn_name = models.TextField(blank=True, null=True)
+    description = models.TextField(blank=True, null=True)
+    is_active = models.BooleanField()
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'questionnaires'
+
+    def __str__(self):
+        return f"{self.cn_name or self.name or self.id}"
+
+
+class Questions(models.Model):
+    """问题模型 - 支持多种问题类型"""
+    id = models.UUIDField(primary_key=True)
+    questionnaire = models.ForeignKey(Questionnaires, models.DO_NOTHING)
+    section = models.ForeignKey(QuestionnaireSections, models.DO_NOTHING)
+    order_index = models.IntegerField()
+    prompt = models.TextField()
+    question_type = models.CharField(
+        max_length=50,
+        choices=QUESTION_TYPE_CHOICES,
+        db_column='type',  # 数据库列名为 type
+        verbose_name='题目类型',
+        help_text='问题的类型：简短文本、单选题、多选题或范围题'
+    )
+    is_required = models.BooleanField()
+    placeholder = models.TextField(blank=True, null=True)
+    config = models.JSONField(blank=True, null=True)
+    is_active = models.BooleanField()
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'questions'
+        unique_together = (('section', 'order_index'),)
+        ordering = ['section__order_index', 'order_index']
+
+    def __str__(self):
+        return f"{self.prompt[:50]}..." if len(self.prompt) > 50 else self.prompt
+
+
+class ClientAnswers(models.Model):
+    """客户端答案模型 - 支持多种答案类型"""
+    id = models.UUIDField(primary_key=True)
+    client = models.ForeignKey('Clients', models.DO_NOTHING)
+    questionnaire = models.ForeignKey('Questionnaires', models.DO_NOTHING)
+    section = models.ForeignKey('QuestionnaireSections', models.DO_NOTHING)
+    question = models.ForeignKey('Questions', models.DO_NOTHING)
+    answer_type = models.CharField(
+        max_length=50,
+        choices=QUESTION_TYPE_CHOICES,  # 使用相同的 choices
+        db_column='answer_type',
+        verbose_name='答案类型'
+    )
+    text_value = models.TextField(blank=True, null=True, verbose_name='文本答案')
+    num_value = models.DecimalField(max_digits=14, decimal_places=4, blank=True, null=True, verbose_name='数字答案')
+    range_min = models.DecimalField(max_digits=14, decimal_places=4, blank=True, null=True, verbose_name='范围最小值')
+    range_max = models.DecimalField(max_digits=14, decimal_places=4, blank=True, null=True, verbose_name='范围最大值')
+    json_value = models.JSONField(blank=True, null=True, verbose_name='JSON答案')
+    is_current = models.BooleanField(verbose_name='是否为当前答案')
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'client_answers'
+        unique_together = (('client', 'question', 'is_current'),)
+        indexes = [
+            models.Index(fields=['client', 'questionnaire']),
+            models.Index(fields=['client', 'is_current']),
+        ]
+
+    def __str__(self):
+        return f"{self.client} - {self.question}"
+
+    def get_answer_value(self):
+        """获取答案值 - 根据类型返回相应的字段值"""
+        if self.answer_type == 'short_text':
+            return self.text_value
+        elif self.answer_type == 'range':
+            return (self.num_value, self.range_min, self.range_max)
+        elif self.answer_type in ['single_choice', 'multi_choice']:
+            return self.json_value
+        return None
+
+
+class ClientQuestionnaireStatus(models.Model):
+    """客户端问卷状态模型 - 跟踪问卷完成进度"""
+    id = models.UUIDField(primary_key=True)
+    client = models.ForeignKey(Clients, models.DO_NOTHING)
+    questionnaire = models.ForeignKey(Questionnaires, models.DO_NOTHING)
+    section = models.ForeignKey(QuestionnaireSections, models.DO_NOTHING)
+    status = models.CharField(
+        max_length=50,
+        choices=QUESTIONNAIRE_STATUS_CHOICES,
+        db_column='status',
+        verbose_name='问卷状态',
+        help_text='章节状态：未开始、未完成或已完成'
+    )
+    next_unanswered_order = models.IntegerField(blank=True, null=True, verbose_name='下一个未答题序号')
+    progress_pct = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True, verbose_name='完成进度百分比')
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'user_questionnaire_status'
+        unique_together = (('client', 'questionnaire', 'section'),)
+
+    def __str__(self):
+        return f"{self.client} - {self.questionnaire} ({self.get_status_display()})"

@@ -1,0 +1,214 @@
+{% load static %}
+
+<!-- 问卷卡片组件 -->
+<div class="questionnaire-card mb-4">
+    <div class="card shadow-sm border-0" style="background-color: #2d3748; border: 1px solid #4a5568;">
+        <!-- 卡片头部 -->
+        <div class="card-header bg-gradient text-white" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+            <div class="d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-clipboard-list fa-2x me-3"></i>
+                    <div>
+                        <h5 class="mb-0 fw-bold">{{ questionnaire.cn_name|default:questionnaire.name }}</h5>
+                        <small class="opacity-75">
+                            <i class="fas fa-calendar-alt me-1"></i>
+                            {% if questionnaire.updated_at %}
+                                {{ questionnaire.updated_at|date:"Y-m-d H:i" }}
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+                {% if questionnaire.is_active %}
+                    <span class="badge bg-success rounded-pill px-3 py-2">
+                        <i class="fas fa-check-circle me-1"></i>活跃
+                    </span>
+                {% else %}
+                    <span class="badge bg-secondary rounded-pill px-3 py-2">
+                        <i class="fas fa-pause-circle me-1"></i>暂停
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 卡片内容 -->
+        <div class="card-body" style="color: #e0e0e0;">
+            <!-- 描述 -->
+            {% if questionnaire.description %}
+                <p class="mb-3" style="color: #a0aec0;">
+                    <i class="fas fa-info-circle me-2 text-primary"></i>
+                    {{ questionnaire.description }}
+                </p>
+            {% endif %}
+
+            <!-- 折叠按钮 -->
+            <button class="btn btn-link text-decoration-none p-0 mb-3" type="button" data-bs-toggle="collapse" data-bs-target="#sectionsCollapse{{ questionnaire.id }}" aria-expanded="false" aria-controls="sectionsCollapse{{ questionnaire.id }}">
+                <i class="fas fa-chevron-down me-2"></i>
+                <span style="color: #667eea;">展开注册问卷</span>
+                <span class="badge bg-info ms-2">{{ sections|length }} 个章节</span>
+            </button>
+
+            <!-- 章节展示（可折叠） -->
+            <div class="collapse" id="sectionsCollapse{{ questionnaire.id }}">
+                <div class="row g-2">
+                    {% for section in sections %}
+                        <div class="col-6 col-lg-3">
+                            <div class="section-card h-100 p-2 rounded position-relative" style="background-color: #1a202c; border: 1px solid #4a5568;">
+
+
+                                <!-- 章节图标 -->
+                                <div class="text-center mb-1">
+                                    {% if section.key == 'personal_info' %}
+                                        <i class="fas fa-user fa-lg text-primary"></i>
+                                    {% elif section.key == 'physical_condition' %}
+                                        <i class="fas fa-heart-pulse fa-lg text-danger"></i>
+                                    {% elif section.key == 'personal_ability' %}
+                                        <i class="fas fa-brain fa-lg text-info"></i>
+                                    {% elif section.key == 'financial_basis' %}
+                                        <i class="fas fa-coins fa-lg text-warning"></i>
+                                    {% elif section.key == 'hobbies' %}
+                                        <i class="fas fa-palette fa-lg text-success"></i>
+                                    {% elif section.key == 'intellect_personality' %}
+                                        <i class="fas fa-lightbulb fa-lg text-purple"></i>
+                                    {% elif section.key == 'marriage_view' %}
+                                        <i class="fas fa-heart fa-lg text-pink"></i>
+                                    {% else %}
+                                        <i class="fas fa-file-alt fa-lg text-secondary"></i>
+                                    {% endif %}
+                                </div>
+
+                                <!-- 章节名称 -->
+                                <h6 class="mb-0 text-center" style="color: #e0e0e0; font-size: 0.85rem; font-weight: 600;">
+                                    {{ section.cn_name|default:section.name }}
+                                </h6>
+                                <p class="text-center mb-1" style="color: #a0aec0; font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                    {{ section.name }}
+                                </p>
+
+                                <!-- 状态指示器 -->
+                                <div class="text-center">
+                                    {% if section.is_active %}
+                                        <span class="badge bg-success" style="font-size: 0.65rem; padding: 0.2rem 0.4rem;">
+                                            <i class="fas fa-check"></i>
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-secondary" style="font-size: 0.65rem; padding: 0.2rem 0.4rem;">
+                                            <i class="fas fa-ban"></i>
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <div class="col-12">
+                            <div class="alert alert-info text-center">
+                                <i class="fas fa-info-circle me-2"></i>
+                                暂无章节数据
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 卡片底部操作 -->
+        <div class="card-footer border-top" style="background-color: #1a202c; border-color: #4a5568 !important;">
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="small" style="color: #a0aec0;">
+                    <i class="fas fa-sync-alt me-1"></i>
+                    最后更新: {{ questionnaire.updated_at|date:"Y-m-d H:i" }}
+                </div>
+                {% comment %} <div class="btn-group">
+                    <button type="button" class="btn btn-sm btn-outline-primary">
+                        <i class="fas fa-edit me-1"></i>编辑
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-success">
+                        <i class="fas fa-chart-line me-1"></i>统计
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-info">
+                        <i class="fas fa-download me-1"></i>导出
+                    </button>
+                </div> {% endcomment %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* 自定义样式 - 暗色主题 */
+.questionnaire-card .card {
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.questionnaire-card .card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 0.5rem 1rem rgba(102, 126, 234, 0.3) !important;
+}
+
+.section-card {
+    transition: all 0.3s ease;
+    border: 2px solid transparent;
+}
+
+.section-card:hover {
+    background-color: #2d3748 !important;
+    border-color: #667eea !important;
+    box-shadow: 0 0.25rem 0.5rem rgba(102, 126, 234, 0.2) !important;
+    transform: translateY(-2px);
+}
+
+/* 折叠按钮旋转效果 */
+.btn[data-bs-toggle="collapse"] .fa-chevron-down {
+    transition: transform 0.3s ease;
+}
+
+.btn[data-bs-toggle="collapse"][aria-expanded="true"] .fa-chevron-down {
+    transform: rotate(180deg);
+}
+
+/* 折叠按钮悬停效果 */
+.btn-link:hover {
+    color: #764ba2 !important;
+}
+
+/* 颜色类 */
+.text-purple {
+    color: #a78bfa !important;
+}
+
+.text-pink {
+    color: #f472b6 !important;
+}
+
+/* 按钮悬停效果 - 暗色主题 */
+.questionnaire-card .btn-outline-primary:hover {
+    background-color: #667eea;
+    border-color: #667eea;
+    color: white;
+}
+
+.questionnaire-card .btn-outline-success:hover {
+    background-color: #48bb78;
+    border-color: #48bb78;
+    color: white;
+}
+
+.questionnaire-card .btn-outline-info:hover {
+    background-color: #4299e1;
+    border-color: #4299e1;
+    color: white;
+}
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+    .questionnaire-card .btn-group {
+        flex-direction: column;
+        width: 100%;
+    }
+    
+    .questionnaire-card .btn-group .btn {
+        width: 100%;
+        margin-bottom: 0.25rem;
+    }
+}
+</style>
+

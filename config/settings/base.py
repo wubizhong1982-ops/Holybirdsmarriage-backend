@@ -340,7 +340,7 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Holy Marriage Backend API",
     "DESCRIPTION": "Documentation of API endpoints of Holy Marriage Backend",
     "VERSION": "1.0.0",
-    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAdminUser"],
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "SCHEMA_PATH_PREFIX": "/api/",
 }
 # WAGTAIL CMS
