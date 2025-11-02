@@ -39,10 +39,10 @@ urlpatterns = [
         SpectacularSwaggerView.as_view(url_name="api-schema"),
         name="api-docs",
     ),
+    # Business pages - sections/questions management
+    path("business/", include("holy_marriage_backend.pages.urls")),
     # Wagtail pages - must be after API URLs to avoid conflicts
     path("", include(wagtail_urls)),
-    # Custom pages URLs - after Wagtail URLs
-    path("", include("holy_marriage_backend.pages.urls")),
     # Your stuff: custom urls includes go here
     # ...
     # Media files (only serve locally if not using cloud storage)

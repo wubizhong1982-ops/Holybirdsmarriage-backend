@@ -52,10 +52,11 @@
                 <div class="row g-2">
                     {% for section in sections %}
                         <div class="col-6 col-lg-3">
-                            <div class="section-card h-100 p-2 rounded position-relative" style="background-color: #1a202c; border: 1px solid #4a5568;">
+                            <a href="{% url 'pages:manage_questions' section_id=section.id %}" class="text-decoration-none" style="display: block;">
+                                <div class="section-card h-100 p-2 rounded position-relative" style="background-color: #1a202c; border: 1px solid #4a5568; cursor: pointer;">
 
 
-                                <!-- 章节图标 -->
+                                    <!-- 章节图标 -->
                                 <div class="text-center mb-1">
                                     {% if section.key == 'personal_info' %}
                                         <i class="fas fa-user fa-lg text-primary"></i>
@@ -97,6 +98,7 @@
                                     {% endif %}
                                 </div>
                             </div>
+                            </a>
                         </div>
                     {% empty %}
                         <div class="col-12">

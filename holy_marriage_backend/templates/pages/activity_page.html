@@ -11,7 +11,7 @@
 {% include "components/nav_header.html" %}
 
 <!-- 页面内容 -->
-<div class="activity-content">
+<div class="activity-content" style="color: #000000;">
     {% if messages %}
         {% for message in messages %}
             <div class="alert alert-dismissible {% if message.tags %}alert-{{ message.tags }}{% endif %}">
@@ -247,7 +247,16 @@
 <!-- Animate.css for animations -->
 <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet" />
 <style>
-/* 活动页面专用样式 - 最小化自定义CSS，主要使用Bootstrap */
+
+/* 覆盖暗色主题，使用白色背景 */
+body.activity-page {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}
+
+.activity-content {
+    background-color: #ffffff;
+}
 
 /* 自定义渐变背景 */
 .bg-gradient-primary {

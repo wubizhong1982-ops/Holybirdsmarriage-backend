@@ -27,7 +27,7 @@
 </nav>
 
 <!-- 页面内容 -->
-<div class="activities-content">
+<div class="activities-content" style="color: #000000;">
     {% if messages %}
         {% for message in messages %}
             <div class="alert alert-dismissible {% if message.tags %}alert-{{ message.tags }}{% endif %}">
@@ -288,7 +288,16 @@
 <!-- Animate.css for animations -->
 <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet" />
 <style>
-/* 活动列表页面专用样式 */
+
+/* 覆盖暗色主题，使用白色背景 */
+body.activities-page {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}
+
+.activities-content {
+    background-color: #ffffff;
+}
 
 /* 卡片悬浮效果 */
 .hover-lift {

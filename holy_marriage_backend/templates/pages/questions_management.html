@@ -1,0 +1,696 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <!-- 页面标题 -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <h2 class="mb-1" style="color: #e0e0e0;">
+                        <i class="fas fa-edit me-2"></i>
+                        问题管理 - {{ section.cn_name|default:section.name }}
+                    </h2>
+                    <p class="mb-0" style="color: #a0aec0;">
+                        <i class="fas fa-clipboard-list me-1"></i>
+                        {{ section.questionnaire.cn_name|default:section.questionnaire.name }}
+                    </p>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-1"></i>返回
+                    </a>
+                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#questionModal" onclick="openAddModal()">
+                        <i class="fas fa-plus me-1"></i>新增问题
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 问题表格 -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card" style="background-color: #2d3748; border: 1px solid #4a5568;">
+                <div class="card-body" style="color: #e0e0e0;">
+                    <div class="table-responsive">
+                        <table class="table" id="questionsTable">
+                            <thead style="background-color: #1a202c; color: #a0aec0;">
+                                <tr>
+                                    <th style="width: 50px;">#</th>
+                                    <th>问题内容</th>
+                                    <th style="width: 120px;">类型</th>
+                                    <th style="width: 80px;">必填</th>
+                                    <th style="width: 100px;">选项数</th>
+                                    <th style="width: 80px;">状态</th>
+                                    <th style="width: 120px;">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for question in questions %}
+                                <tr data-question-id="{{ question.id }}">
+                                    <td>{{ question.order_index }}</td>
+                                    <td>
+                                        <div class="fw-bold">{{ question.prompt }}</div>
+                                        {% if question.placeholder %}
+                                            <small style="color: #a0aec0;">{{ question.placeholder }}</small>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="badge 
+                                            {% if question.question_type == 'short_text' %}bg-info
+                                            {% elif question.question_type == 'single_choice' %}bg-primary
+                                            {% elif question.question_type == 'multi_choice' %}bg-success
+                                            {% elif question.question_type == 'range' %}bg-warning
+                                            {% else %}bg-secondary
+                                            {% endif %}">
+                                            {% if question.question_type == 'short_text' %}简短文本
+                                            {% elif question.question_type == 'single_choice' %}单选题
+                                            {% elif question.question_type == 'multi_choice' %}多选题
+                                            {% elif question.question_type == 'range' %}范围
+                                            {% else %}{{ question.question_type }}
+                                            {% endif %}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        {% if question.is_required %}
+                                            <span class="badge bg-danger">必填</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">选填</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if question.question_type in 'single_choice,multi_choice' %}
+                                            <span class="badge bg-info">
+                                                {{ question.config.options|length|default:0 }}项
+                                            </span>
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if question.is_active %}
+                                            <span class="badge bg-success">启用</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">禁用</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <div class="btn-group btn-group-sm">
+                                            <button type="button" class="btn btn-outline-primary" onclick="editQuestion('{{ question.id }}')">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger" onclick="deleteQuestion('{{ question.id }}')">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="7" class="text-center py-5">
+                                        <i class="fas fa-inbox fa-3x mb-3" style="color: #718096;"></i>
+                                        <p style="color: #a0aec0;">暂无问题</p>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 添加/编辑问题模态框 -->
+<div class="modal fade" id="questionModal" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="background-color: #2d3748; border: 1px solid #4a5568;">
+            <div class="modal-header" style="border-bottom: 1px solid #4a5568;">
+                <h5 class="modal-title" style="color: #e0e0e0;">
+                    <i class="fas fa-plus-circle me-2"></i><span id="modalTitle">新增问题</span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="color: #e0e0e0;">
+                <form id="questionForm">
+                    {% csrf_token %}
+                    <input type="hidden" id="questionId" value="">
+                    <input type="hidden" id="sectionId" value="{{ section.id }}">
+                    
+                    <!-- 问题内容 -->
+                    <div class="mb-3">
+                        <label class="form-label">问题内容（中文） *</label>
+                        <textarea class="form-control" id="prompt" rows="3" required style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;"></textarea>
+                    </div>
+
+                    <!-- 问题内容（英文） -->
+                    <div class="mb-3">
+                        <label class="form-label">问题内容（英文） *</label>
+                        <textarea class="form-control" id="promptEn" rows="3" required style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;"></textarea>
+                    </div>
+
+                    <!-- 问题类型和序号 -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">问题类型 *</label>
+                            <select class="form-select" id="questionType" required style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;" onchange="toggleOptionsField()">
+                                <option value="short_text">简短文本</option>
+                                <option value="single_choice">单选题</option>
+                                <option value="multi_choice">多选题</option>
+                                <option value="range">范围</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">序号</label>
+                            <input type="number" class="form-control" id="orderIndex" value="1" min="1" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                        </div>
+                    </div>
+
+                    <!-- 占位符 -->
+                    <div class="mb-3">
+                        <label class="form-label">占位符提示（中文）</label>
+                        <input type="text" class="form-control" id="placeholder" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                    </div>
+
+                    <!-- 占位符（英文） -->
+                    <div class="mb-3">
+                        <label class="form-label">占位符提示（英文）</label>
+                        <input type="text" class="form-control" id="placeholderEn" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                        <small class="form-text" style="color: #a0aec0;">如果填写了占位符提示（中文），则此项必填</small>
+                    </div>
+
+                    <!-- 选项配置（当类型为选择题时显示） -->
+                    <div class="mb-3" id="optionsConfig" style="display: none;">
+                        <label class="form-label">选项配置 *</label>
+                        <div id="optionsContainer"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="addOption()">
+                            <i class="fas fa-plus me-1"></i>添加选项
+                        </button>
+                    </div>
+
+                    <!-- 范围配置（当类型为范围时显示） -->
+                    <div class="mb-3" id="rangeConfig" style="display: none;">
+                        <label class="form-label">范围配置 *</label>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <label class="form-label">最小值</label>  
+                                <input type="number" class="form-control" id="rangeMin" step="0.01" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">最大值</label>
+                                <input type="number" class="form-control" id="rangeMax" step="0.01" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">单位（如：岁、元、cm）</label>
+                                <input type="text" class="form-control" id="rangeUnit" placeholder="如：岁、元、cm" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 其他设置 -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="isRequired" checked>
+                                <label class="form-check-label" for="isRequired">必填</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="isActive" checked>
+                                <label class="form-check-label" for="isActive">启用</label>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid #4a5568;">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveQuestion()">
+                    <i class="fas fa-save me-1"></i>保存
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const sectionId = '{{ section.id }}';
+const apiUrl = '/api/business/questions/';
+// 从模板标签获取 CSRF token
+const csrfToken = '{{ csrf_token }}';
+
+// 打开新增模态框
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '新增问题';
+    document.getElementById('questionForm').reset();
+    document.getElementById('questionId').value = '';
+    document.getElementById('orderIndex').value = '1';
+    document.getElementById('isRequired').checked = true;
+    document.getElementById('isActive').checked = true;
+    document.getElementById('optionsContainer').innerHTML = '';
+    document.getElementById('optionsConfig').style.display = 'none';
+    // 清空范围配置
+    document.getElementById('rangeMin').value = '';
+    document.getElementById('rangeMax').value = '';
+    document.getElementById('rangeUnit').value = '';
+    document.getElementById('rangeConfig').style.display = 'none';
+    // 清空英文字段
+    document.getElementById('promptEn').value = '';
+    document.getElementById('placeholderEn').value = '';
+}
+
+// 切换配置字段显示
+function toggleOptionsField() {
+    const questionType = document.getElementById('questionType').value;
+    const optionsConfig = document.getElementById('optionsConfig');
+    const rangeConfig = document.getElementById('rangeConfig');
+    
+    // 先隐藏所有配置区域
+    optionsConfig.style.display = 'none';
+    rangeConfig.style.display = 'none';
+    
+    if (questionType === 'single_choice' || questionType === 'multi_choice') {
+        // 显示选项配置
+        optionsConfig.style.display = 'block';
+        if (document.getElementById('optionsContainer').children.length === 0) {
+            addOption();
+            addOption();
+        }
+    } else if (questionType === 'range') {
+        // 显示范围配置
+        rangeConfig.style.display = 'block';
+    }
+}
+
+// 添加选项
+function addOption() {
+    const container = document.getElementById('optionsContainer');
+    const optionCount = container.children.length;
+    
+    const optionDiv = document.createElement('div');
+    optionDiv.className = 'mb-3 p-3 rounded' + (optionCount % 2 === 0 ? '' : '');
+    optionDiv.style.backgroundColor = '#1a202c';
+    optionDiv.style.border = '1px solid #4a5568';
+    optionDiv.innerHTML = `
+        <div class="row align-items-center">
+            <div class="col-md-5">
+                <label class="form-label small mb-1">选项内容（中文） *</label>
+                <input type="text" class="form-control option-input-zh" placeholder="选项内容" 
+                       style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small mb-1">选项内容（英文） *</label>
+                <input type="text" class="form-control option-input-en" placeholder="Option text" required
+                       style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="btn btn-outline-danger btn-sm mt-4" onclick="removeOption(this)">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+    `;
+    container.appendChild(optionDiv);
+}
+
+// 删除选项
+function removeOption(btn) {
+    // 找到包含整个选项的 div（向上查找到带有 mb-3 类的 div）
+    let parent = btn;
+    while (parent && !parent.classList.contains('mb-3')) {
+        parent = parent.parentElement;
+    }
+    if (parent) {
+        parent.remove();
+    } else {
+        // 如果找不到，就删除父元素的父元素（兼容旧结构）
+        btn.parentElement.parentElement.parentElement?.remove();
+    }
+}
+
+// 保存问题
+async function saveQuestion() {
+    const questionId = document.getElementById('questionId').value;
+    // 验证必填字段
+    const prompt = document.getElementById('prompt').value.trim();
+    const promptEn = document.getElementById('promptEn').value.trim();
+    const placeholder = document.getElementById('placeholder').value.trim();
+    const placeholderEn = document.getElementById('placeholderEn').value.trim();
+    
+    if (!prompt) {
+        alert('请填写问题内容（中文）');
+        return;
+    }
+    if (!promptEn) {
+        alert('请填写问题内容（英文）');
+        return;
+    }
+    
+    // 如果填写了占位符中文，英文也必填
+    if (placeholder && !placeholderEn) {
+        alert('如果填写了占位符提示（中文），则占位符提示（英文）也必填');
+        return;
+    }
+    
+    const formData = {
+        questionnaire: '{{ section.questionnaire.id }}',
+        section: sectionId,
+        order_index: parseInt(document.getElementById('orderIndex').value),
+        prompt: prompt,
+        prompt_en: promptEn,
+        question_type: document.getElementById('questionType').value,
+        is_required: document.getElementById('isRequired').checked,
+        placeholder: placeholder || null,
+        placeholder_en: placeholderEn || null,
+        is_active: document.getElementById('isActive').checked,
+        config: {}
+    };
+    
+    // 处理选项
+    if (formData.question_type === 'single_choice' || formData.question_type === 'multi_choice') {
+        const optionZhInputs = Array.from(document.querySelectorAll('.option-input-zh'));
+        const optionEnInputs = Array.from(document.querySelectorAll('.option-input-en'));
+        
+        const options = [];
+        for (let i = 0; i < optionZhInputs.length; i++) {
+            const zhValue = optionZhInputs[i].value.trim();
+            const enValue = optionEnInputs[i] ? optionEnInputs[i].value.trim() : '';
+            
+            if (zhValue && enValue) {
+                // 中英文都必须填写
+                options.push({
+                    label: zhValue,
+                    label_en: enValue
+                });
+            } else if (zhValue || enValue) {
+                // 如果只填写了其中一个，提示错误
+                alert(`选项 ${i + 1}：中英文都必须填写`);
+                return;
+            }
+            // 如果都为空，跳过该选项
+        }
+        
+        if (options.length === 0) {
+            alert('请至少添加一个选项');
+            return;
+        }
+        
+        formData.config = { options: options };
+    } else if (formData.question_type === 'range') {
+        // 处理范围配置
+        const min = document.getElementById('rangeMin').value;
+        const max = document.getElementById('rangeMax').value;
+        const unit = document.getElementById('rangeUnit').value;
+        
+        if (!min || !max) {
+            alert('请填写最小值和最大值');
+            return;
+        }
+        
+        if (parseFloat(min) >= parseFloat(max)) {
+            alert('最小值必须小于最大值');
+            return;
+        }
+        
+        formData.config = {
+            min: parseFloat(min),
+            max: parseFloat(max),
+            unit: unit || ''
+        };
+    } else {
+        // short_text 类型，config 设为空对象
+        formData.config = {};
+    }
+    
+    try {
+        const url = questionId ? `${apiUrl}${questionId}/` : apiUrl;
+        const method = questionId ? 'PUT' : 'POST';
+        
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCSRFToken()
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(formData)
+        });
+        
+        if (response.ok) {
+            location.reload();
+        } else {
+            const error = await response.json();
+            alert('保存失败: ' + JSON.stringify(error));
+        }
+    } catch (error) {
+        alert('保存失败: ' + error.message);
+    }
+}
+
+// 编辑问题
+async function editQuestion(questionId) {
+    try {
+        const response = await fetch(`${apiUrl}${questionId}/`);
+        const question = await response.json();
+        
+        document.getElementById('modalTitle').textContent = '编辑问题';
+        document.getElementById('questionId').value = question.id;
+        document.getElementById('prompt').value = question.prompt;
+        document.getElementById('promptEn').value = question.prompt_en || '';
+        document.getElementById('orderIndex').value = question.order_index;
+        document.getElementById('questionType').value = question.question_type;
+        document.getElementById('placeholder').value = question.placeholder || '';
+        document.getElementById('placeholderEn').value = question.placeholder_en || '';
+        document.getElementById('isRequired').checked = question.is_required;
+        document.getElementById('isActive').checked = question.is_active;
+        
+        // 处理选项和范围配置
+        if (question.question_type === 'single_choice' || question.question_type === 'multi_choice') {
+            document.getElementById('optionsConfig').style.display = 'block';
+            document.getElementById('rangeConfig').style.display = 'none';
+            const container = document.getElementById('optionsContainer');
+            container.innerHTML = '';
+            
+            if (question.config && question.config.options) {
+                question.config.options.forEach(option => {
+                    // 兼容字符串格式（旧数据）和对象格式（新数据）
+                    let zhValue = '';
+                    let enValue = '';
+                    
+                    if (typeof option === 'string') {
+                        zhValue = option;
+                    } else if (typeof option === 'object' && option !== null) {
+                        zhValue = option.label || '';
+                        enValue = option.label_en || '';
+                    }
+                    
+                    // 转义 HTML 特殊字符
+                    const escapeHtml = (text) => {
+                        const div = document.createElement('div');
+                        div.textContent = text;
+                        return div.innerHTML;
+                    };
+                    
+                    const optionDiv = document.createElement('div');
+                    optionDiv.className = 'mb-3 p-3 rounded';
+                    optionDiv.style.backgroundColor = '#1a202c';
+                    optionDiv.style.border = '1px solid #4a5568';
+                    
+                    const zhInput = document.createElement('input');
+                    zhInput.type = 'text';
+                    zhInput.className = 'form-control option-input-zh';
+                    zhInput.value = zhValue;
+                    zhInput.placeholder = '选项内容';
+                    zhInput.style.cssText = 'background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;';
+                    
+                    const enInput = document.createElement('input');
+                    enInput.type = 'text';
+                    enInput.className = 'form-control option-input-en';
+                    enInput.value = enValue;
+                    enInput.placeholder = 'Option text';
+                    enInput.required = true;
+                    enInput.style.cssText = 'background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;';
+                    
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.className = 'btn btn-outline-danger btn-sm mt-4';
+                    deleteBtn.innerHTML = '<i class="fas fa-times"></i>';
+                    deleteBtn.onclick = function() { removeOption(this); };
+                    
+                    const row = document.createElement('div');
+                    row.className = 'row align-items-center';
+                    
+                    const colZh = document.createElement('div');
+                    colZh.className = 'col-md-5';
+                    const labelZh = document.createElement('label');
+                    labelZh.className = 'form-label small mb-1';
+                    labelZh.textContent = '选项内容（中文） *';
+                    colZh.appendChild(labelZh);
+                    colZh.appendChild(zhInput);
+                    
+                    const colEn = document.createElement('div');
+                    colEn.className = 'col-md-5';
+                    const labelEn = document.createElement('label');
+                    labelEn.className = 'form-label small mb-1';
+                    labelEn.textContent = '选项内容（英文）';
+                    colEn.appendChild(labelEn);
+                    colEn.appendChild(enInput);
+                    
+                    const colBtn = document.createElement('div');
+                    colBtn.className = 'col-md-2';
+                    colBtn.appendChild(deleteBtn);
+                    
+                    row.appendChild(colZh);
+                    row.appendChild(colEn);
+                    row.appendChild(colBtn);
+                    optionDiv.appendChild(row);
+                    container.appendChild(optionDiv);
+                });
+            }
+        } else if (question.question_type === 'range') {
+            // 处理范围配置
+            document.getElementById('optionsConfig').style.display = 'none';
+            document.getElementById('rangeConfig').style.display = 'block';
+            
+            if (question.config) {
+                document.getElementById('rangeMin').value = question.config.min || '';
+                document.getElementById('rangeMax').value = question.config.max || '';
+                document.getElementById('rangeUnit').value = question.config.unit || '';
+            }
+        } else {
+            document.getElementById('optionsConfig').style.display = 'none';
+            document.getElementById('rangeConfig').style.display = 'none';
+        }
+        
+        new bootstrap.Modal(document.getElementById('questionModal')).show();
+    } catch (error) {
+        alert('加载问题失败: ' + error.message);
+    }
+}
+
+// 删除问题
+async function deleteQuestion(questionId) {
+    if (!confirm('确定要删除这个问题吗？')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${apiUrl}${questionId}/`, {
+            method: 'DELETE',
+            headers: {
+                'X-CSRFToken': getCSRFToken()
+            },
+            credentials: 'same-origin'
+        });
+        
+        if (response.ok) {
+            location.reload();
+        } else {
+            // 尝试获取错误详情
+            let errorMessage = '删除失败';
+            let errorDetails = null;
+            try {
+                const contentType = response.headers.get('content-type');
+                if (contentType && contentType.includes('application/json')) {
+                    const error = await response.json();
+                    errorDetails = error;
+                    errorMessage = '删除失败: ' + (error.error || JSON.stringify(error));
+                } else {
+                    errorMessage = `删除失败: HTTP ${response.status} ${response.statusText}`;
+                }
+            } catch (e) {
+                errorMessage = `删除失败: HTTP ${response.status} ${response.statusText}`;
+            }
+            
+            // 打印到控制台，方便复制
+            console.error('========== 删除问题失败 ==========');
+            console.error('问题ID:', questionId);
+            console.error('HTTP状态:', response.status, response.statusText);
+            console.error('请求URL:', `${apiUrl}${questionId}/`);
+            console.error('错误详情:', errorDetails || errorMessage);
+            console.error('完整错误信息:', errorMessage);
+            console.error('====================================');
+        }
+    } catch (error) {
+        console.error('========== 删除问题异常 ==========');
+        console.error('问题ID:', questionId);
+        console.error('请求URL:', `${apiUrl}${questionId}/`);
+        console.error('错误消息:', error.message);
+        console.error('错误堆栈:', error.stack);
+        console.error('完整异常对象:', error);
+        console.error('====================================');
+    }
+}
+
+// 获取CSRF Token - 优先从模板变量，其次从隐藏字段，最后从cookie
+function getCSRFToken() {
+    // 方法1: 使用模板变量（最可靠）
+    if (csrfToken && csrfToken.length > 0) {
+        return csrfToken;
+    }
+    
+    // 方法2: 从隐藏的input字段获取（如果表单中有 {% csrf_token %}）
+    const tokenInput = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (tokenInput && tokenInput.value) {
+        return tokenInput.value;
+    }
+    
+    // 方法3: 从cookie获取（备用方案）
+    return getCookie('csrftoken');
+}
+
+// 获取Cookie（备用方法）
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+
+<style>
+/* 暗色主题表格样式 */
+.table {
+    color: #e0e0e0;
+}
+
+
+
+.table td, .table th {
+    border-color: #4a5568;
+}
+
+.modal-content {
+    border: none;
+}
+
+.modal-body .form-control,
+.modal-body .form-select {
+    background-color: #1a202c;
+    border: 1px solid #4a5568;
+    color: #e0e0e0;
+}
+
+.modal-body .form-control:focus,
+.modal-body .form-select:focus {
+    background-color: #1a202c;
+    border-color: #667eea;
+    color: #e0e0e0;
+    box-shadow: 0 0 0 0.25rem rgba(102, 126, 234, 0.25);
+}
+</style>
+{% endblock content %}
+
+

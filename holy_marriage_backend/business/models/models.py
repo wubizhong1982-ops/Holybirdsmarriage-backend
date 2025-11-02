@@ -46,7 +46,8 @@ class QuestionOptions(models.Model):
     id = models.UUIDField(primary_key=True)
     question = models.ForeignKey('Questions', models.DO_NOTHING)
     order_index = models.IntegerField()
-    label = models.TextField()
+    label = models.TextField(verbose_name='选项文本（中文）')
+    label_en = models.TextField(blank=True, null=True, verbose_name='选项文本（英文）')
     value = models.TextField(blank=True, null=True)
     is_active = models.BooleanField()
     created_at = models.DateTimeField()
@@ -104,7 +105,8 @@ class Questions(models.Model):
     questionnaire = models.ForeignKey(Questionnaires, models.DO_NOTHING)
     section = models.ForeignKey(QuestionnaireSections, models.DO_NOTHING)
     order_index = models.IntegerField()
-    prompt = models.TextField()
+    prompt = models.TextField(verbose_name='问题内容（中文）')
+    prompt_en = models.TextField(blank=True, null=True, verbose_name='问题内容（英文）')
     question_type = models.CharField(
         max_length=50,
         choices=QUESTION_TYPE_CHOICES,
@@ -113,7 +115,8 @@ class Questions(models.Model):
         help_text='问题的类型：简短文本、单选题、多选题或范围题'
     )
     is_required = models.BooleanField()
-    placeholder = models.TextField(blank=True, null=True)
+    placeholder = models.TextField(blank=True, null=True, verbose_name='占位符提示（中文）')
+    placeholder_en = models.TextField(blank=True, null=True, verbose_name='占位符提示（英文）')
     config = models.JSONField(blank=True, null=True)
     is_active = models.BooleanField()
     created_at = models.DateTimeField()
