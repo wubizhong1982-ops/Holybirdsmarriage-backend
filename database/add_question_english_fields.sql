@@ -19,3 +19,4 @@ ADD COLUMN IF NOT EXISTS placeholder_en TEXT;
 -- WHERE table_name = 'questions' 
 -- AND column_name IN ('prompt_en', 'placeholder_en');
 
+

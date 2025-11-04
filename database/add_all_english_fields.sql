@@ -19,3 +19,4 @@ WHERE table_name IN ('questions', 'question_options')
 AND column_name IN ('prompt_en', 'placeholder_en', 'label_en')
 ORDER BY table_name, column_name;
 
+

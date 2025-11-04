@@ -14,3 +14,4 @@ ADD COLUMN IF NOT EXISTS label_en TEXT;
 -- WHERE table_name = 'question_options' 
 -- AND column_name = 'label_en';
 
+

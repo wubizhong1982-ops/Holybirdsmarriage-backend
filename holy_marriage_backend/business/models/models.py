@@ -1,4 +1,5 @@
 from django.db import models
+from holy_marriage_backend.images.models import CustomImage
 
 # ==============================================================================
 # ENUM CHOICES - 根据数据库实际枚举定义
@@ -30,7 +31,15 @@ class Clients(models.Model):
     phone = models.TextField(blank=True, null=True)
     email = models.TextField(unique=True, blank=True, null=True)
     is_verified = models.BooleanField()
-    avatar_url = models.TextField(blank=True, null=True)
+    avatar = models.ForeignKey(
+        CustomImage,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=False,
+        related_name='client_avatars',
+        verbose_name='头像',
+        db_column='avatar_id'
+    )
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
 
@@ -40,6 +49,26 @@ class Clients(models.Model):
 
     def __str__(self):
         return f"{self.username or self.email or self.id}"
+
+    def get_client_images(self):
+        """
+        获取该客户端的所有图片（不包括头像）
+        从 Client Images collection 中获取，但排除当前客户端的头像
+        
+        注意：这个方法目前返回 Client Images collection 中的所有图片（除了头像）。
+        如果需要更精确的过滤（比如只返回属于特定客户端的图片），
+        可能需要添加额外的字段或关联来标识图片属于哪个客户端。
+        """
+        from wagtail.models import Collection
+        try:
+            client_collection = Collection.objects.get(name='Client Images')
+            queryset = CustomImage.objects.filter(collection=client_collection)
+            # 排除当前客户端的头像
+            if self.avatar_id:
+                queryset = queryset.exclude(id=self.avatar_id)
+            return queryset
+        except Collection.DoesNotExist:
+            return CustomImage.objects.none()
 
 
 class QuestionOptions(models.Model):
