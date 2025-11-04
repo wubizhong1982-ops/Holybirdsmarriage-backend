@@ -1,0 +1,63 @@
+<td>
+    <div class="fw-bold">{{ row.name }}</div>
+</td>
+<td>
+    {% if row.age %}
+        {{ row.age }}岁
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.gender %}
+        {% if row.gender == 'male' or row.gender == '男' %}
+            <span class="badge bg-primary">男</span>
+        {% elif row.gender == 'female' or row.gender == '女' %}
+            <span class="badge bg-danger">女</span>
+        {% else %}
+            <span class="badge bg-secondary">{{ row.gender }}</span>
+        {% endif %}
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.income %}
+        ${{ row.income|floatformat:2 }}
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.membership_level %}
+        {% if row.membership_level == 1 %}
+            <span class="badge bg-secondary">普通会员</span>
+        {% elif row.membership_level == 2 %}
+            <span class="badge bg-info">中级会员</span>
+        {% elif row.membership_level == 3 %}
+            <span class="badge bg-warning text-dark">高级会员</span>
+        {% else %}
+            <span class="badge bg-secondary">{{ row.membership_level }}</span>
+        {% endif %}
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.country %}
+        {{ row.country }}
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.city %}
+        {{ row.city }}
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {{ row.created_at|date:"Y-m-d" }}
+</td>
+

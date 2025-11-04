@@ -9,6 +9,7 @@ class Clients(models.Model):
     email = models.TextField(unique=True, blank=True, null=True)
     is_verified = models.BooleanField()
     avatar_id = models.BigIntegerField(blank=True, null=True)
+    membership_level = models.IntegerField(blank=True, null=True)
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
 
@@ -82,11 +83,12 @@ class ClientProfiles(models.Model):
     country = models.TextField(blank=True, null=True)
     postal_code = models.TextField(blank=True, null=True)
     income = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    city = models.TextField(blank=True, null=True)  # ✅ 新增字段
     other_info = models.JSONField(blank=True, null=True)
     created_at = models.DateTimeField()
 
     class Meta:
-        managed = False
+        managed = False  
         db_table = 'client_profiles'
 
 

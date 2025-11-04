@@ -30,98 +30,7 @@
     </div>
 
     <!-- 问题表格 -->
-    <div class="row">
-        <div class="col-12">
-            <div class="card" style="background-color: #2d3748; border: 1px solid #4a5568;">
-                <div class="card-body" style="color: #e0e0e0;">
-                    <div class="table-responsive">
-                        <table class="table" id="questionsTable">
-                            <thead style="background-color: #1a202c; color: #a0aec0;">
-                                <tr>
-                                    <th style="width: 50px;">#</th>
-                                    <th>问题内容</th>
-                                    <th style="width: 120px;">类型</th>
-                                    <th style="width: 80px;">必填</th>
-                                    <th style="width: 100px;">选项数</th>
-                                    <th style="width: 80px;">状态</th>
-                                    <th style="width: 120px;">操作</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for question in questions %}
-                                <tr data-question-id="{{ question.id }}">
-                                    <td>{{ question.order_index }}</td>
-                                    <td>
-                                        <div class="fw-bold">{{ question.prompt }}</div>
-                                        {% if question.placeholder %}
-                                            <small style="color: #a0aec0;">{{ question.placeholder }}</small>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <span class="badge 
-                                            {% if question.question_type == 'short_text' %}bg-info
-                                            {% elif question.question_type == 'single_choice' %}bg-primary
-                                            {% elif question.question_type == 'multi_choice' %}bg-success
-                                            {% elif question.question_type == 'range' %}bg-warning
-                                            {% else %}bg-secondary
-                                            {% endif %}">
-                                            {% if question.question_type == 'short_text' %}简短文本
-                                            {% elif question.question_type == 'single_choice' %}单选题
-                                            {% elif question.question_type == 'multi_choice' %}多选题
-                                            {% elif question.question_type == 'range' %}范围
-                                            {% else %}{{ question.question_type }}
-                                            {% endif %}
-                                        </span>
-                                    </td>
-                                    <td>
-                                        {% if question.is_required %}
-                                            <span class="badge bg-danger">必填</span>
-                                        {% else %}
-                                            <span class="badge bg-secondary">选填</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        {% if question.question_type in 'single_choice,multi_choice' %}
-                                            <span class="badge bg-info">
-                                                {{ question.config.options|length|default:0 }}项
-                                            </span>
-                                        {% else %}
-                                            <span class="text-muted">-</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        {% if question.is_active %}
-                                            <span class="badge bg-success">启用</span>
-                                        {% else %}
-                                            <span class="badge bg-secondary">禁用</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <div class="btn-group btn-group-sm">
-                                            <button type="button" class="btn btn-outline-primary" onclick="editQuestion('{{ question.id }}')">
-                                                <i class="fas fa-edit"></i>
-                                            </button>
-                                            <button type="button" class="btn btn-outline-danger" onclick="deleteQuestion('{{ question.id }}')">
-                                                <i class="fas fa-trash"></i>
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                                {% empty %}
-                                <tr>
-                                    <td colspan="7" class="text-center py-5">
-                                        <i class="fas fa-inbox fa-3x mb-3" style="color: #718096;"></i>
-                                        <p style="color: #a0aec0;">暂无问题</p>
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    {% include "components/data_table.html" with columns=columns rows=questions table_id="questionsTable" empty_message="暂无问题" row_template="components/question_table_row.html" %}
 </div>
 
 <!-- 添加/编辑问题模态框 -->
@@ -661,17 +570,7 @@ function getCookie(name) {
 </script>
 
 <style>
-/* 暗色主题表格样式 */
-.table {
-    color: #e0e0e0;
-}
-
-
-
-.table td, .table th {
-    border-color: #4a5568;
-}
-
+/* 模态框样式 */
 .modal-content {
     border: none;
 }

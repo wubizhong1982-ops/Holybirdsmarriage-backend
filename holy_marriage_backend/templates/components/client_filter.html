@@ -1,0 +1,99 @@
+{% load static %}
+
+<!-- 
+客户筛选器组件 - 暗色主题
+
+参数:
+- current_filters: 当前筛选条件（字典）
+- countries: 国家列表（用于下拉框）
+-->
+
+<div class="card mb-3" style="background-color: #2d3748; border: 1px solid #4a5568;">
+    <div class="card-body py-2">
+        <form method="get" action="" id="clientFilterForm" class="row g-2 align-items-center">
+            <!-- 会员等级筛选 -->
+            <div class="col-auto">
+                <label for="membership_level" class="form-label mb-0 me-1" style="color: #a0aec0; font-size: 0.75rem;">
+                    <i class="fas fa-star"></i> 会员等级
+                </label>
+                <select name="membership_level" id="membership_level" class="form-select form-select-sm" style="background-color: #1a202c; border-color: #4a5568; color: #e0e0e0; width: 120px;">
+                    <option value="">全部</option>
+                    <option value="1" {% if current_filters.membership_level == '1' %}selected{% endif %}>普通会员</option>
+                    <option value="2" {% if current_filters.membership_level == '2' %}selected{% endif %}>中级会员</option>
+                    <option value="3" {% if current_filters.membership_level == '3' %}selected{% endif %}>高级会员</option>
+                </select>
+            </div>
+
+            <!-- 国家筛选 -->
+            <div class="col-auto">
+                <label for="country" class="form-label mb-0 me-1" style="color: #a0aec0; font-size: 0.75rem;">
+                    <i class="fas fa-globe"></i> 国家
+                </label>
+                <select name="country" id="country" class="form-select form-select-sm" style="background-color: #1a202c; border-color: #4a5568; color: #e0e0e0; width: 120px;">
+                    <option value="">全部</option>
+                    {% for country in countries %}
+                        <option value="{{ country }}" {% if current_filters.country == country %}selected{% endif %}>{{ country }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- 城市筛选 -->
+            <div class="col-auto">
+                <label for="city" class="form-label mb-0 me-1" style="color: #a0aec0; font-size: 0.75rem;">
+                    <i class="fas fa-map-marker-alt"></i> 城市
+                </label>
+                <input type="text" name="city" id="city" class="form-control form-control-sm" 
+                       placeholder="城市名称" 
+                       value="{{ current_filters.city|default:'' }}"
+                       style="background-color: #1a202c; border-color: #4a5568; color: #e0e0e0; width: 100px;">
+            </div>
+
+            <!-- 注册日期筛选 -->
+            <div class="col-auto">
+                <label for="date_from" class="form-label mb-0 me-1" style="color: #a0aec0; font-size: 0.75rem;">
+                    <i class="fas fa-calendar"></i> 日期起
+                </label>
+                <input type="date" name="date_from" id="date_from" class="form-control form-control-sm" 
+                       value="{{ current_filters.date_from|default:'' }}"
+                       style="background-color: #1a202c; border-color: #4a5568; color: #e0e0e0; width: 140px;">
+            </div>
+
+            <!-- 注册日期止 -->
+            <div class="col-auto">
+                <label for="date_to" class="form-label mb-0 me-1" style="color: #a0aec0; font-size: 0.75rem;">
+                    <i class="fas fa-calendar-alt"></i> 日期止
+                </label>
+                <input type="date" name="date_to" id="date_to" class="form-control form-control-sm" 
+                       value="{{ current_filters.date_to|default:'' }}"
+                       style="background-color: #1a202c; border-color: #4a5568; color: #e0e0e0; width: 140px;">
+            </div>
+
+            <!-- 操作按钮 -->
+            <div class="col-auto ms-auto">
+                <button type="submit" class="btn btn-primary btn-sm me-2">
+                    <i class="fas fa-filter"></i> 筛选
+                </button>
+                <a href="{% url 'home' %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-redo"></i> 重置
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+/* 暗色主题表单样式 */
+.form-select:focus,
+.form-control:focus {
+    background-color: #1a202c !important;
+    border-color: var(--bs-primary) !important;
+    color: #e0e0e0 !important;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+}
+
+.form-select option {
+    background-color: #1a202c;
+    color: #e0e0e0;
+}
+</style>
+

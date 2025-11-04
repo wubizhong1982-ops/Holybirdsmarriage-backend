@@ -1,0 +1,81 @@
+{% load static %}
+
+<!-- 
+数据表格组件 - 统一暗色主题样式
+
+参数:
+- columns: 列配置列表，每个元素包含 {label, width(可选)}
+- rows: 数据行列表
+- table_id: 表格ID（可选）
+- empty_message: 空数据提示（可选，默认"暂无数据"）
+- empty_icon: 空数据图标（可选，默认"fa-inbox"）
+- row_template: 行渲染模板路径（必需）
+
+使用方式:
+{% include 'components/data_table.html' with 
+    columns=columns 
+    rows=questions 
+    table_id="questionsTable" 
+    empty_message="暂无问题"
+    row_template="components/question_table_row.html" %}
+-->
+
+<div class="row">
+    <div class="col-12">
+        <div class="card" style="background-color: #2d3748; border: 1px solid #4a5568;">
+            <div class="card-body" style="color: #e0e0e0;">
+                <div class="table-responsive">
+                    <table class="table data-table"{% if table_id %} id="{{ table_id }}"{% endif %}>
+                        <thead style="background-color: #1a202c; color: #a0aec0;">
+                            <tr>
+                                {% if columns %}
+                                    {% for column in columns %}
+                                    <th{% if column.width %} style="width: {{ column.width }};"{% endif %}>
+                                        {{ column.label }}
+                                    </th>
+                                    {% endfor %}
+                                {% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% if rows %}
+                                {% for row in rows %}
+                                <tr{% if row.id %} data-row-id="{{ row.id }}"{% endif %}{% if row.data_attrs %} {{ row.data_attrs }}{% endif %}>
+                                    {% include row_template with row=row columns=columns %}
+                                </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr>
+                                    <td colspan="{{ columns|length }}" class="text-center py-5">
+                                        <i class="fas {{ empty_icon|default:'fa-inbox' }} fa-3x mb-3" style="color: #718096;"></i>
+                                        <p style="color: #a0aec0;">
+                                            {{ empty_message|default:"暂无数据" }}
+                                        </p>
+                                    </td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* 暗色主题表格样式 - 统一所有表格样式 */
+.data-table {
+    color: #e0e0e0;
+}
+
+.data-table td, 
+.data-table th {
+    border-color: #4a5568;
+}
+
+.data-table tbody tr:hover {
+    background-color: rgba(102, 126, 234, 0.1);
+    transition: background-color 0.2s ease;
+}
+</style>
+

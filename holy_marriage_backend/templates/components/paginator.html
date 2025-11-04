@@ -1,0 +1,140 @@
+{% load static %}
+
+<!-- 
+分页器组件 - 暗色主题
+
+参数:
+- page_obj: Django Paginator 的 page 对象
+- filter_query_string: 筛选查询字符串（可选，用于保留筛选参数）
+
+-->
+
+{% if page_obj %}
+<nav aria-label="分页导航">
+    <ul class="pagination justify-content-center mb-0" style="color: #e0e0e0;">
+        <!-- 上一页 -->
+        {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_query_string %}&{{ filter_query_string }}{% endif %}" style="background-color: #2d3748; border-color: #4a5568; color: #e0e0e0;">
+                    <i class="fas fa-chevron-left"></i> 上一页
+                </a>
+            </li>
+        {% else %}
+            <li class="page-item disabled">
+                <span class="page-link" style="background-color: #1a202c; border-color: #4a5568; color: #718096; cursor: not-allowed;">
+                    <i class="fas fa-chevron-left"></i> 上一页
+                </span>
+            </li>
+        {% endif %}
+
+        <!-- 页码 -->
+        {% if page_obj.paginator.num_pages <= 7 %}
+            {# 如果总页数 <= 7，显示所有页码 #}
+            {% for num in page_obj.paginator.page_range %}
+                {% if num == page_obj.number %}
+                    <li class="page-item active">
+                        <span class="page-link bg-primary border-primary" style="color: #ffffff;">
+                            {{ num }}
+                        </span>
+                    </li>
+                {% else %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ num }}{% if filter_query_string %}&{{ filter_query_string }}{% endif %}" style="background-color: #2d3748; border-color: #4a5568; color: #e0e0e0;">
+                            {{ num }}
+                        </a>
+                    </li>
+                {% endif %}
+            {% endfor %}
+        {% elif page_obj.paginator.num_pages == 1 %}
+            {# 如果只有1页，也显示页码 #}
+            <li class="page-item active">
+                <span class="page-link bg-primary border-primary" style="color: #ffffff;">
+                    1
+                </span>
+            </li>
+        {% else %}
+            {# 如果总页数 > 7，显示简化版本：首尾页 + 当前页前后各1页 #}
+            {# 首页 #}
+            <li class="page-item{% if page_obj.number == 1 %} active{% endif %}">
+                {% if page_obj.number == 1 %}
+                    <span class="page-link bg-primary border-primary" style="color: #ffffff;">1</span>
+                {% else %}
+                    <a class="page-link" href="?page=1{% if filter_query_string %}&{{ filter_query_string }}{% endif %}" style="background-color: #2d3748; border-color: #4a5568; color: #e0e0e0;">1</a>
+                {% endif %}
+            </li>
+            
+            {# 省略号（如果当前页不在前3页） #}
+            {% if page_obj.number > 3 %}
+                <li class="page-item disabled">
+                    <span class="page-link" style="background-color: #2d3748; border-color: #4a5568; color: #718096;">...</span>
+                </li>
+            {% endif %}
+            
+            {# 当前页及其前后页 #}
+            {% for num in page_obj.paginator.page_range %}
+                {% if num > 1 and num < page_obj.paginator.num_pages %}
+                    {% if num == page_obj.number|add:"-1" or num == page_obj.number or num == page_obj.number|add:"1" %}
+                        {% if num == page_obj.number %}
+                            <li class="page-item active">
+                                <span class="page-link bg-primary border-primary" style="color: #ffffff;">
+                                    {{ num }}
+                                </span>
+                            </li>
+                        {% else %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ num }}{% if filter_query_string %}&{{ filter_query_string }}{% endif %}" style="background-color: #2d3748; border-color: #4a5568; color: #e0e0e0;">
+                                    {{ num }}
+                                </a>
+                            </li>
+                        {% endif %}
+                    {% endif %}
+                {% endif %}
+            {% endfor %}
+            
+            {# 省略号（如果当前页不在后3页） #}
+            {% if page_obj.number < page_obj.paginator.num_pages|add:"-2" %}
+                <li class="page-item disabled">
+                    <span class="page-link" style="background-color: #2d3748; border-color: #4a5568; color: #718096;">...</span>
+                </li>
+            {% endif %}
+            
+            {# 末页 #}
+            <li class="page-item{% if page_obj.number == page_obj.paginator.num_pages %} active{% endif %}">
+                {% if page_obj.number == page_obj.paginator.num_pages %}
+                    <span class="page-link bg-primary border-primary" style="color: #ffffff;">{{ page_obj.paginator.num_pages }}</span>
+                {% else %}
+                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if filter_query_string %}&{{ filter_query_string }}{% endif %}" style="background-color: #2d3748; border-color: #4a5568; color: #e0e0e0;">
+                        {{ page_obj.paginator.num_pages }}
+                    </a>
+                {% endif %}
+            </li>
+        {% endif %}
+
+        <!-- 下一页 -->
+        {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_query_string %}&{{ filter_query_string }}{% endif %}" style="background-color: #2d3748; border-color: #4a5568; color: #e0e0e0;">
+                    下一页 <i class="fas fa-chevron-right"></i>
+                </a>
+            </li>
+        {% else %}
+            <li class="page-item disabled">
+                <span class="page-link" style="background-color: #1a202c; border-color: #4a5568; color: #718096; cursor: not-allowed;">
+                    下一页 <i class="fas fa-chevron-right"></i>
+                </span>
+            </li>
+        {% endif %}
+    </ul>
+    
+
+</nav>
+{% endif %}
+
+<style>
+/* 分页器样式 */
+
+
+.pagination .page-item.active .page-link {
+    z-index: 3;
+}
+</style>

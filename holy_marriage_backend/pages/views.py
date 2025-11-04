@@ -5,6 +5,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import TemplateView, DetailView
 from django.views import View
 from django.http import Http404, JsonResponse
+from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 import json
 import uuid
 from datetime import datetime
@@ -16,8 +17,9 @@ from .serializers import (
 
 # 导入问卷相关模型
 from holy_marriage_backend.business.models import (
-    Questionnaires, QuestionnaireSections, Questions
+    Questionnaires, QuestionnaireSections, Questions, Clients
 )
+from holy_marriage_backend.business.models.models import ClientProfiles
 
 
 class HomeView(LoginRequiredMixin, TemplateView):
@@ -25,7 +27,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
     template_name = "pages/home.html"
     
     def get_context_data(self, **kwargs):
-        """获取问卷数据"""
+        """获取问卷数据和客户端数据"""
         context = super().get_context_data(**kwargs)
         
         # 获取活跃的问卷（可以根据需要调整查询）
@@ -46,6 +48,169 @@ class HomeView(LoginRequiredMixin, TemplateView):
         
         context['questionnaire_data'] = questionnaire_data
         context['has_questionnaires'] = len(questionnaire_data) > 0
+        
+        # 获取筛选参数
+        membership_level = self.request.GET.get('membership_level')
+        country = self.request.GET.get('country')
+        city = self.request.GET.get('city')
+        date_from = self.request.GET.get('date_from')
+        date_to = self.request.GET.get('date_to')
+        
+        # 获取客户端数据（带Profile信息）并分页
+        try:
+            # 获取所有客户端数据并应用筛选
+            all_clients = Clients.objects.all()
+            
+            # 会员等级筛选
+            if membership_level:
+                try:
+                    all_clients = all_clients.filter(membership_level=int(membership_level))
+                except (ValueError, TypeError):
+                    pass  # 如果转换失败，忽略该筛选条件
+            
+            # 国家/城市筛选需要通过 ClientProfiles
+            if country or city:
+                # 获取符合条件的 profile 的 client_id
+                profiles_filter = ClientProfiles.objects.all()
+                if country:
+                    profiles_filter = profiles_filter.filter(country=country)
+                if city:
+                    profiles_filter = profiles_filter.filter(city__icontains=city)
+                
+                client_ids = profiles_filter.values_list('client_id', flat=True)
+                all_clients = all_clients.filter(id__in=client_ids)
+            
+            # 注册日期筛选
+            if date_from:
+                try:
+                    date_from_obj = datetime.strptime(date_from, '%Y-%m-%d').date()
+                    all_clients = all_clients.filter(created_at__date__gte=date_from_obj)
+                except (ValueError, TypeError):
+                    pass  # 如果日期格式错误，忽略该筛选条件
+            
+            if date_to:
+                try:
+                    date_to_obj = datetime.strptime(date_to, '%Y-%m-%d').date()
+                    all_clients = all_clients.filter(created_at__date__lte=date_to_obj)
+                except (ValueError, TypeError):
+                    pass  # 如果日期格式错误，忽略该筛选条件
+            
+            # 排序
+            all_clients = all_clients.order_by('-created_at')
+            
+            # 创建分页器，每页10条
+            paginator = Paginator(all_clients, 10)
+            page = self.request.GET.get('page', 1)
+            
+            try:
+                clients_page = paginator.page(page)
+            except PageNotAnInteger:
+                clients_page = paginator.page(1)
+            except EmptyPage:
+                clients_page = paginator.page(paginator.num_pages)
+            
+            # 批量获取当前页的 profile
+            client_ids = [client.id for client in clients_page]
+            profiles_dict = {
+                profile.client_id: profile 
+                for profile in ClientProfiles.objects.filter(client_id__in=client_ids)
+            }
+            
+            clients_list = []
+            for client in clients_page:
+                profile = profiles_dict.get(client.id)
+                
+                clients_list.append({
+                    'id': str(client.id),
+                    'name': client.username or client.email or '未命名',
+                    'age': profile.age if profile else None,
+                    'gender': profile.gender if profile else None,
+                    'income': float(profile.income) if profile and profile.income else None,
+                    'country': profile.country if profile else None,
+                    'city': profile.city if profile else None,
+                    'membership_level': client.membership_level if hasattr(client, 'membership_level') else None,
+                    'created_at': client.created_at,
+                })
+            
+            context['clients'] = clients_list
+            context['clients_page'] = clients_page  # 分页对象
+            
+            # 获取所有国家列表（用于筛选下拉框）
+            countries = ClientProfiles.objects.exclude(country__isnull=True).exclude(country='').values_list('country', flat=True).distinct().order_by('country')
+            context['countries'] = list(countries)
+            
+            # 传递当前筛选参数
+            context['current_filters'] = {
+                'membership_level': membership_level or '',
+                'country': country or '',
+                'city': city or '',
+                'date_from': date_from or '',
+                'date_to': date_to or '',
+            }
+            
+            # 构建筛选查询字符串（用于分页器保留筛选参数）
+            filter_params = []
+            for key, value in self.request.GET.items():
+                if key != 'page' and value:
+                    filter_params.append(f"{key}={value}")
+            context['filter_query_string'] = '&'.join(filter_params)
+            
+        except Exception as e:
+            # 如果出错，至少提供空列表
+            context['clients'] = []
+            context['clients_page'] = None
+            context['countries'] = []
+            context['current_filters'] = {}
+            context['filter_query_string'] = ''
+        
+        # 配置客户表格列（确保总是有值）
+        context['client_columns'] = [
+            {'label': '姓名', 'width': '150px'},
+            {'label': '年龄', 'width': '80px'},
+            {'label': '性别', 'width': '80px'},
+            {'label': '收入', 'width': '120px'},
+            {'label': '会员等级', 'width': '100px'},
+            {'label': '国家', 'width': '120px'},
+            {'label': '城市', 'width': '120px'},
+            {'label': '注册日期', 'width': '180px'},
+        ]
+        
+        # 统计数据
+        try:
+            total_clients = Clients.objects.count()
+        except Exception:
+            total_clients = 0
+        
+        context['stats'] = [
+            {
+                'title': '总客户数',
+                'value': total_clients,
+                'icon': 'fa-users',
+                'icon_bg_color': 'rgba(102, 126, 234, 0.1)',
+                'icon_color': '#667eea',
+            },
+            {
+                'title': '今日访问',
+                'value': '--',
+                'icon': 'fa-chart-line',
+                'icon_bg_color': 'rgba(72, 187, 120, 0.1)',
+                'icon_color': '#48bb78',
+            },
+            {
+                'title': '活跃问卷',
+                'value': len(questionnaire_data),
+                'icon': 'fa-clipboard-check',
+                'icon_bg_color': 'rgba(66, 153, 225, 0.1)',
+                'icon_color': '#4299e1',
+            },
+            {
+                'title': '待处理',
+                'value': '--',
+                'icon': 'fa-bell',
+                'icon_bg_color': 'rgba(237, 137, 54, 0.1)',
+                'icon_color': '#ed8936',
+            },
+        ]
         
         return context
 
@@ -258,12 +423,34 @@ class QuestionsManagementView(LoginRequiredMixin, TemplateView):
                     'placeholder': q.get('placeholder'),
                     'config': q.get('config', {}),
                     'is_active': q['is_active'],
+                    'data_attrs': f'data-question-id="{q["id"]}"',  # 添加数据属性用于JavaScript
                 })
             context['questions'] = questions_list
+            
+            # 配置表格列
+            context['columns'] = [
+                {'label': '#', 'width': '50px'},
+                {'label': '问题内容'},
+                {'label': '类型', 'width': '120px'},
+                {'label': '必填', 'width': '80px'},
+                {'label': '选项数', 'width': '100px'},
+                {'label': '状态', 'width': '80px'},
+                {'label': '操作', 'width': '120px'},
+            ]
             
         except QuestionnaireSections.DoesNotExist:
             context['section'] = None
             context['questions'] = []
+            # 即使没有section，也提供columns配置以避免模板错误
+            context['columns'] = [
+                {'label': '#', 'width': '50px'},
+                {'label': '问题内容'},
+                {'label': '类型', 'width': '120px'},
+                {'label': '必填', 'width': '80px'},
+                {'label': '选项数', 'width': '100px'},
+                {'label': '状态', 'width': '80px'},
+                {'label': '操作', 'width': '120px'},
+            ]
         
         return context
 

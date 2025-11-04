@@ -20,6 +20,13 @@ QUESTIONNAIRE_STATUS_CHOICES = [
     ('completed', '已完成'),
 ]
 
+# 会员等级枚举
+MEMBERSHIP_LEVEL_CHOICES = [
+    (1, '普通会员'),
+    (2, '中级会员'),
+    (3, '高级会员'),
+]
+
 # ==============================================================================
 # MODELS
 # ==============================================================================
@@ -39,6 +46,14 @@ class Clients(models.Model):
         related_name='client_avatars',
         verbose_name='头像',
         db_column='avatar_id'
+    )
+    membership_level = models.IntegerField(
+        choices=MEMBERSHIP_LEVEL_CHOICES,
+        default=1,
+        blank=True,
+        null=True,
+        verbose_name='会员等级',
+        help_text='会员等级：1=普通会员，2=中级会员，3=高级会员'
     )
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
@@ -70,6 +85,20 @@ class Clients(models.Model):
         except Collection.DoesNotExist:
             return CustomImage.objects.none()
 
+class ClientProfiles(models.Model):
+    client = models.OneToOneField('Clients', models.DO_NOTHING, primary_key=True)
+    gender = models.TextField(blank=True, null=True)
+    age = models.IntegerField(blank=True, null=True)
+    country = models.TextField(blank=True, null=True)
+    postal_code = models.TextField(blank=True, null=True)
+    income = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    city = models.TextField(blank=True, null=True)  # ✅ 新增字段
+    other_info = models.JSONField(blank=True, null=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False  
+        db_table = 'client_profiles'
 
 class QuestionOptions(models.Model):
     id = models.UUIDField(primary_key=True)

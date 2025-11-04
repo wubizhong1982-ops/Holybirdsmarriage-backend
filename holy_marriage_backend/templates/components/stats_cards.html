@@ -1,0 +1,44 @@
+{% load static %}
+
+<!-- 
+统计卡片区域组件
+
+参数:
+- stats: 统计数据列表，每个元素包含 {title, value, icon, icon_bg_color, icon_color}
+
+-->
+
+<div class="row g-3">
+    {% for stat in stats %}
+        <div class="col-md-6 col-lg-3">
+            <div class="card border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568;">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="icon-box" style="background: {{ stat.icon_bg_color }}; color: {{ stat.icon_color }};">
+                                <i class="fas {{ stat.icon }} fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="mb-1" style="color: #a0aec0;">{{ stat.title }}</h6>
+                            <h3 class="mb-0" style="color: #e0e0e0;">{{ stat.value|default:"--" }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+
+<style>
+/* 图标盒子样式 */
+.icon-box {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+</style>
+

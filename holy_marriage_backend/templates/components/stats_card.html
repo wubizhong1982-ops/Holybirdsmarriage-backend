@@ -1,0 +1,31 @@
+{% load static %}
+
+<!-- 
+统计卡片组件
+
+参数:
+- title: 标题文本
+- value: 数值
+- icon: Font Awesome 图标类名（如 'fa-users'）
+- icon_bg_color: 图标背景色（rgba格式，如 'rgba(102, 126, 234, 0.1)'）
+- icon_color: 图标颜色（如 '#667eea'）
+
+-->
+
+<div class="col-md-6 col-lg-3">
+    <div class="card border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568;">
+        <div class="card-body">
+            <div class="d-flex align-items-center">
+                <div class="flex-shrink-0">
+                    <div class="icon-box" style="background: {{ icon_bg_color|default:'rgba(102, 126, 234, 0.1)' }}; color: {{ icon_color|default:'#667eea' }};">
+                        <i class="fas {{ icon|default:'fa-chart-bar' }} fa-2x"></i>
+                    </div>
+                </div>
+                <div class="flex-grow-1 ms-3">
+                    <h6 class="mb-1" style="color: #a0aec0;">{{ title }}</h6>
+                    <h3 class="mb-0" style="color: #e0e0e0;">{{ value|default:"--" }}</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
