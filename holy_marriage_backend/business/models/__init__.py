@@ -5,13 +5,14 @@ Business models package
 from .models import (
     Clients,
     ClientProfiles,
-    UsersClients,
+    UserClients,
     Questionnaires,
     QuestionnaireSections,
     Questions,
     QuestionOptions,
     ClientAnswers,
     ClientQuestionnaireStatus,
+    Notes,
     QUESTION_TYPE_CHOICES,
     QUESTIONNAIRE_STATUS_CHOICES,
 )
@@ -19,13 +20,14 @@ from .models import (
 __all__ = [
     'Clients',
     'ClientProfiles',
-    'UsersClients',
+    'UserClients',
     'Questionnaires',
     'QuestionnaireSections',
     'Questions',
     'QuestionOptions',
     'ClientAnswers',
     'ClientQuestionnaireStatus',
+    'Notes',
     'QUESTION_TYPE_CHOICES',
     'QUESTIONNAIRE_STATUS_CHOICES',
 ]

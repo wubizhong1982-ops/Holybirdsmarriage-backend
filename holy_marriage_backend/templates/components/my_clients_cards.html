@@ -20,9 +20,10 @@
             
             <div class="row g-3">
                 {% for client in my_clients %}
-                    <div class="col-md-2 col-lg-2 col-xl-2 cursor-pointer hover-scale card-hover-effect">
-                        <div class="card h-100 border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568 !important; transition: transform 0.2s ease, box-shadow 0.2s ease;">
-                            <div class="card-body text-center py-4">
+                    <div class="col-md-2 col-lg-2 col-xl-2 cursor-pointer hover-lift">
+                        <a href="{% url 'pages:client_notes' client_id=client.id %}" style="text-decoration: none; color: inherit;">
+                            <div class="card h-100 border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568 !important; transition: transform 0.2s ease, box-shadow 0.2s ease;">
+                                <div class="card-body text-center py-4">
                                 <!-- 客户头像 -->
                                 <div class="mb-3">
                                     {% if client.avatar_url %}
@@ -42,15 +43,15 @@
                                 <h6 class="mb-0" style="color: #e0e0e0;">
                                     {{ client.name }}
                                 </h6>
+                                </div>
                             </div>
-                        </div>
+                        </a>
                     </div>
                 {% endfor %}
             </div>
         </div>
     </div>
 {% endif %}
-
 
 
 

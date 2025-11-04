@@ -20,7 +20,7 @@ from .serializers import (
 
 # 导入问卷相关模型
 from holy_marriage_backend.business.models import (
-    Questionnaires, QuestionnaireSections, Questions, Clients, UsersClients
+    Questionnaires, QuestionnaireSections, Questions, Clients, UserClients
 )
 from holy_marriage_backend.business.models.models import ClientProfiles
 

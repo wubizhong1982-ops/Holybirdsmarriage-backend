@@ -101,7 +101,7 @@ class ClientProfiles(models.Model):
         db_table = 'client_profiles'
 
 
-class UsersClients(models.Model):
+class UserClients(models.Model):
     """用户-客户关联表 - 存储用户负责的客户关系"""
     id = models.BigIntegerField(primary_key=True)
     user = models.ForeignKey(
@@ -298,3 +298,18 @@ class ClientQuestionnaireStatus(models.Model):
 
     def __str__(self):
         return f"{self.client} - {self.questionnaire} ({self.get_status_display()})"
+
+class Notes(models.Model):
+    id = models.UUIDField(primary_key=True)
+    user = models.ForeignKey('users.User', models.DO_NOTHING)
+    client = models.ForeignKey(Clients, models.DO_NOTHING)
+    title = models.TextField(blank=True, null=True)
+    content = models.TextField(blank=True, null=True)
+    tags = models.TextField(blank=True, null=True)  # This field type is a guess.
+    is_deleted = models.BooleanField()
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'notes'

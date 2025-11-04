@@ -1,0 +1,39 @@
+<td>
+    <div class="fw-bold">{{ row.title|default:"未命名" }}</div>
+</td>
+<td>
+    {% if row.content %}
+        {{ row.content|truncatechars:10 }}
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.created_at %}
+        {{ row.created_at|date:"Y-m-d H:i" }}
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.is_owner %}
+        <span class="badge bg-primary">我的笔记</span>
+    {% else %}
+        <span class="badge bg-secondary">其他用户</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.is_owner %}
+        <div class="btn-group btn-group-sm">
+            <button type="button" class="btn btn-outline-primary" onclick="editNote('{{ row.id }}')" title="编辑">
+                <i class="fas fa-edit"></i>
+            </button>
+            <button type="button" class="btn btn-outline-danger" onclick="deleteNote('{{ row.id }}')" title="删除">
+                <i class="fas fa-trash"></i>
+            </button>
+        </div>
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+

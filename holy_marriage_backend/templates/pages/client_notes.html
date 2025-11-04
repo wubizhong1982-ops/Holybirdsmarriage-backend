@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <!-- 页面标题 -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <h2 class="mb-1" style="color: #e0e0e0;">
+                        <i class="fas fa-sticky-note me-2"></i>
+                        客户笔记 - {{ client.name|default:"未命名客户" }}
+                    </h2>
+                    <p class="mb-0" style="color: #a0aec0;">
+                        <i class="fas fa-user me-1"></i>
+                        客户ID: {{ client.id }}
+                    </p>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-1"></i>返回
+                    </a>
+                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#noteModal" onclick="openAddModal()">
+                        <i class="fas fa-plus me-1"></i>新增笔记
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 笔记列表 -->
+    {% include "components/data_table.html" with columns=note_columns rows=notes table_id="notesTable" empty_message='暂无笔记，点击上方"新增笔记"按钮创建第一条笔记' empty_icon="fa-sticky-note" row_template="components/note_table_row.html" %}
+</div>
+
+<!-- 添加/编辑笔记模态框 -->
+<div class="modal fade" id="noteModal" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="background-color: #2d3748; border: 1px solid #4a5568;">
+            <div class="modal-header" style="border-bottom: 1px solid #4a5568;">
+                <h5 class="modal-title" style="color: #e0e0e0;">
+                    <i class="fas fa-plus-circle me-2"></i><span id="modalTitle">新增笔记</span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="color: #e0e0e0;">
+                <form id="noteForm">
+                    {% csrf_token %}
+                    <input type="hidden" id="noteId" value="">
+                    <input type="hidden" id="clientId" value="{{ client.id }}">
+                    
+                    <!-- 笔记标题（日期，可编辑） -->
+                    <div class="mb-3">
+                        <label class="form-label">笔记标题（日期）</label>
+                        <input type="text" class="form-control" id="noteTitle" 
+                               style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                        <small class="form-text" style="color: #a0aec0;">默认自动生成为当前日期，可以手动修改</small>
+                    </div>
+                    
+                    <!-- 笔记内容 -->
+                    <div class="mb-3">
+                        <label class="form-label">笔记内容 *</label>
+                        <textarea class="form-control" id="noteContent" rows="8" required
+                                  style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid #4a5568;">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveNote()">
+                    <i class="fas fa-save me-1"></i>保存
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const clientId = document.getElementById('clientId').value;
+const apiUrl = `/api/business/clients/${clientId}/notes/`;
+
+// 获取CSRF Token
+function getCSRFToken() {
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (csrfToken) {
+        return csrfToken.value;
+    }
+    // 尝试从cookie获取
+    const name = 'csrftoken';
+    const cookies = document.cookie.split(';');
+    for (let cookie of cookies) {
+        const [key, value] = cookie.trim().split('=');
+        if (key === name) {
+            return value;
+        }
+    }
+    return '';
+}
+
+// 打开新增模态框
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '新增笔记';
+    document.getElementById('noteId').value = '';
+    document.getElementById('noteForm').reset();
+    
+    // 设置默认标题为当前日期
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    document.getElementById('noteTitle').value = `${year}年${month}月${day}日`;
+    document.getElementById('noteContent').value = '';
+}
+
+// 编辑笔记
+async function editNote(noteId) {
+    try {
+        const response = await fetch(`${apiUrl}${noteId}/`, {
+            method: 'GET',
+            headers: {
+                'X-CSRFToken': getCSRFToken()
+            },
+            credentials: 'same-origin'
+        });
+        
+        if (response.ok) {
+            const note = await response.json();
+            document.getElementById('modalTitle').textContent = '编辑笔记';
+            document.getElementById('noteId').value = note.id;
+            document.getElementById('noteTitle').value = note.title || '';
+            document.getElementById('noteContent').value = note.content || '';
+            
+            // 显示模态框
+            const modal = new bootstrap.Modal(document.getElementById('noteModal'));
+            modal.show();
+        } else {
+            const error = await response.json();
+            alert('获取笔记失败: ' + (error.error || '未知错误'));
+        }
+    } catch (error) {
+        alert('获取笔记失败: ' + error.message);
+    }
+}
+
+// 保存笔记
+async function saveNote() {
+    const noteId = document.getElementById('noteId').value;
+    const title = document.getElementById('noteTitle').value.trim();
+    const content = document.getElementById('noteContent').value.trim();
+    
+    if (!content) {
+        alert('请填写笔记内容');
+        return;
+    }
+    
+    const formData = {
+        title: title || null,
+        content: content
+    };
+    
+    try {
+        const url = noteId ? `${apiUrl}${noteId}/` : apiUrl;
+        const method = noteId ? 'PUT' : 'POST';
+        
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCSRFToken()
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(formData)
+        });
+        
+        if (response.ok) {
+            location.reload();
+        } else {
+            const error = await response.json();
+            alert('保存失败: ' + (error.error || JSON.stringify(error)));
+        }
+    } catch (error) {
+        alert('保存失败: ' + error.message);
+    }
+}
+
+// 删除笔记
+async function deleteNote(noteId) {
+    if (!confirm('确定要删除这条笔记吗？')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${apiUrl}${noteId}/`, {
+            method: 'DELETE',
+            headers: {
+                'X-CSRFToken': getCSRFToken()
+            },
+            credentials: 'same-origin'
+        });
+        
+        if (response.ok) {
+            location.reload();
+        } else {
+            const error = await response.json();
+            console.error('删除失败:', error);
+            alert('删除失败: ' + (error.error || '未知错误'));
+        }
+    } catch (error) {
+        console.error('删除失败:', error);
+        alert('删除失败: ' + error.message);
+    }
+}
+</script>
+
+{% endblock content %}
+
