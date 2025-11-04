@@ -4,6 +4,8 @@ Business models package
 
 from .models import (
     Clients,
+    ClientProfiles,
+    UsersClients,
     Questionnaires,
     QuestionnaireSections,
     Questions,
@@ -16,6 +18,8 @@ from .models import (
 
 __all__ = [
     'Clients',
+    'ClientProfiles',
+    'UsersClients',
     'Questionnaires',
     'QuestionnaireSections',
     'Questions',

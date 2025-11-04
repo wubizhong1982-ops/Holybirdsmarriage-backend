@@ -38,7 +38,7 @@
             
             <!-- 筛选器 -->
             {% if countries %}
-                {% include 'components/client_filter.html' with current_filters=current_filters countries=countries %}
+                {% include 'components/client_filter.html' with current_filters=current_filters countries=countries filter_query_string=filter_query_string %}
             {% endif %}
             
             {% include "components/data_table.html" with columns=client_columns rows=clients table_id="clientsTable" empty_message="暂无客户" empty_icon="fa-users" row_template="components/client_table_row.html" %}
@@ -51,6 +51,11 @@
             {% endif %}
         </div>
     </div>
+    
+    <!-- 负责人选择模态框 -->
+    {% if all_users %}
+        {% include 'components/coordinator_modal.html' with all_users=all_users user_columns=user_columns %}
+    {% endif %}
 
     <!-- 问卷部分 -->
     {% if has_questionnaires %}

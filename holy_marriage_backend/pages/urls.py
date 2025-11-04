@@ -1,6 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import HomeView, HomePageViewSet, ActivityPageViewSet, StaticPageViewSet, ContentModuleViewSet, ActivityPageDetailView, StaticPageDetailView, QuestionsManagementView
+from .views import HomeView, HomePageViewSet, ActivityPageViewSet, StaticPageViewSet, ContentModuleViewSet, ActivityPageDetailView, StaticPageDetailView, QuestionsManagementView, ExportClientsExcelView, ClientCoordinatorAPIView
 
 router = DefaultRouter()
 router.register(r'homepage', HomePageViewSet)
@@ -13,6 +13,10 @@ app_name = 'pages'
 urlpatterns = [
     path('', include(router.urls)),
     path('home/', HomeView.as_view(), name='home'),
+    # 导出客户Excel
+    path('export-clients-excel/', ExportClientsExcelView.as_view(), name='export_clients_excel'),
+    # 客户负责人管理API
+    path('api/clients/<uuid:client_id>/coordinator/', ClientCoordinatorAPIView.as_view(), name='client_coordinator'),
     # 问题管理页面
     path('sections/<uuid:section_id>/questions/', QuestionsManagementView.as_view(), name='manage_questions'),
     # 注意：移除了activity/路径，让Wagtail处理ActivityPage的路由

@@ -4,8 +4,11 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import TemplateView, DetailView
 from django.views import View
-from django.http import Http404, JsonResponse
+from django.http import Http404, JsonResponse, HttpResponse
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+from openpyxl import Workbook
+from openpyxl.styles import Font, Alignment, PatternFill
+from openpyxl.utils import get_column_letter
 import json
 import uuid
 from datetime import datetime
@@ -17,7 +20,7 @@ from .serializers import (
 
 # 导入问卷相关模型
 from holy_marriage_backend.business.models import (
-    Questionnaires, QuestionnaireSections, Questions, Clients
+    Questionnaires, QuestionnaireSections, Questions, Clients, UsersClients
 )
 from holy_marriage_backend.business.models.models import ClientProfiles
 
@@ -120,6 +123,24 @@ class HomeView(LoginRequiredMixin, TemplateView):
             for client in clients_page:
                 profile = profiles_dict.get(client.id)
                 
+                # 获取负责人信息（从 other_info 的 coordinator）
+                coordinator = None
+                if profile and profile.other_info:
+                    coordinator_id = profile.other_info.get('coordinator')
+                    if coordinator_id:
+                        # 获取负责人用户信息
+                        try:
+                            from holy_marriage_backend.users.models import User
+                            coordinator_user = User.objects.filter(id=coordinator_id, is_active=True).first()
+                            if coordinator_user:
+                                coordinator = {
+                                    'id': coordinator_user.id,
+                                    'name': coordinator_user.name or coordinator_user.email,
+                                    'email': coordinator_user.email
+                                }
+                        except Exception:
+                            pass
+                
                 clients_list.append({
                     'id': str(client.id),
                     'name': client.username or client.email or '未命名',
@@ -129,6 +150,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
                     'country': profile.country if profile else None,
                     'city': profile.city if profile else None,
                     'membership_level': client.membership_level if hasattr(client, 'membership_level') else None,
+                    'coordinator': coordinator,
                     'created_at': client.created_at,
                 })
             
@@ -138,6 +160,24 @@ class HomeView(LoginRequiredMixin, TemplateView):
             # 获取所有国家列表（用于筛选下拉框）
             countries = ClientProfiles.objects.exclude(country__isnull=True).exclude(country='').values_list('country', flat=True).distinct().order_by('country')
             context['countries'] = list(countries)
+            
+            # 获取所有用户列表（用于选择负责人）
+            from holy_marriage_backend.users.models import User
+            all_users_raw = User.objects.filter(is_active=True).values('id', 'name', 'email')
+            all_users_list = []
+            for user in all_users_raw:
+                all_users_list.append({
+                    'id': user['id'],
+                    'name': user['name'] or '',
+                    'email': user['email']
+                })
+            context['all_users'] = all_users_list
+            
+            # 用户表格列配置（用于负责人选择模态框）
+            context['user_columns'] = [
+                {'label': '用户信息', 'width': '300px'},
+                {'label': '操作', 'width': '100px'},
+            ]
             
             # 传递当前筛选参数
             context['current_filters'] = {
@@ -160,6 +200,8 @@ class HomeView(LoginRequiredMixin, TemplateView):
             context['clients'] = []
             context['clients_page'] = None
             context['countries'] = []
+            context['all_users'] = []
+            context['user_columns'] = []
             context['current_filters'] = {}
             context['filter_query_string'] = ''
         
@@ -173,6 +215,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
             {'label': '国家', 'width': '120px'},
             {'label': '城市', 'width': '120px'},
             {'label': '注册日期', 'width': '180px'},
+            {'label': '负责人', 'width': '150px'},
         ]
         
         # 统计数据
@@ -180,6 +223,13 @@ class HomeView(LoginRequiredMixin, TemplateView):
             total_clients = Clients.objects.count()
         except Exception:
             total_clients = 0
+        
+        # 计算当前用户负责的客户数量
+        try:
+            current_user_id = self.request.user.id
+            coordinator_clients_count = UsersClients.objects.filter(user_id=current_user_id).count()
+        except Exception:
+            coordinator_clients_count = 0
         
         context['stats'] = [
             {
@@ -204,9 +254,9 @@ class HomeView(LoginRequiredMixin, TemplateView):
                 'icon_color': '#4299e1',
             },
             {
-                'title': '待处理',
-                'value': '--',
-                'icon': 'fa-bell',
+                'title': '负责客户数',
+                'value': coordinator_clients_count,
+                'icon': 'fa-user-tie',
                 'icon_bg_color': 'rgba(237, 137, 54, 0.1)',
                 'icon_color': '#ed8936',
             },
@@ -847,4 +897,300 @@ def custom_serve(request, path):
     """自定义文件服务函数，用于Wagtail页面"""
     from wagtail.views import serve
     return serve(request, path)
+
+
+class ClientCoordinatorAPIView(LoginRequiredMixin, View):
+    """客户负责人管理 API"""
+    
+    def put(self, request, client_id):
+        """设置/更新客户负责人"""
+        try:
+            import json
+            from django.db import connection
+            from django.utils import timezone
+            
+            data = json.loads(request.body)
+            coordinator_id = data.get('coordinator_id')
+            
+            if not coordinator_id:
+                return JsonResponse({'error': '负责人ID不能为空'}, status=400)
+            
+            # 验证客户是否存在
+            client = Clients.objects.filter(id=client_id).first()
+            if not client:
+                return JsonResponse({'error': '客户不存在'}, status=404)
+            
+            # 验证会员等级（只有中级和高级会员可以有负责人）
+            if not client.membership_level or client.membership_level not in [2, 3]:
+                return JsonResponse({'error': '只有中级会员和高级会员可以拥有负责人'}, status=400)
+            
+            # 验证负责人用户是否存在
+            from holy_marriage_backend.users.models import User
+            coordinator = User.objects.filter(id=coordinator_id, is_active=True).first()
+            if not coordinator:
+                return JsonResponse({'error': '负责人用户不存在或已停用'}, status=400)
+            
+            # 获取或创建 ClientProfile
+            profile = ClientProfiles.objects.filter(client_id=client_id).first()
+            
+            if not profile:
+                return JsonResponse({'error': '客户资料不存在'}, status=404)
+            
+            # 更新 other_info 中的 coordinator
+            other_info = profile.other_info or {}
+            other_info['coordinator'] = coordinator_id
+            
+            now = timezone.now()
+            
+            # 更新数据库 - 使用事务确保数据一致性
+            with connection.cursor() as cursor:
+                # 1. 更新 client_profiles.other_info
+                cursor.execute("""
+                    UPDATE client_profiles 
+                    SET other_info = %s
+                    WHERE client_id = %s
+                """, [json.dumps(other_info), client_id])
+                
+                # 2. 检查 user_clients 表中是否已存在记录
+                cursor.execute("""
+                    SELECT id FROM user_clients 
+                    WHERE user_id = %s AND client_id = %s
+                """, [coordinator_id, client_id])
+                existing_record = cursor.fetchone()
+                
+                if existing_record:
+                    # 更新现有记录
+                    cursor.execute("""
+                        UPDATE user_clients 
+                        SET assigned_at = %s,
+                            updated_at = %s,
+                            is_primary = %s
+                        WHERE user_id = %s AND client_id = %s
+                    """, [now, now, False, coordinator_id, client_id])
+                else:
+                    # 插入新记录
+                    cursor.execute("""
+                        INSERT INTO user_clients (user_id, client_id, assigned_at, is_primary, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                    """, [coordinator_id, client_id, now, False, now, now])
+            
+            return JsonResponse({
+                'success': True,
+                'message': '负责人设置成功',
+                'coordinator': {
+                    'id': coordinator.id,
+                    'name': coordinator.name or coordinator.email,
+                    'email': coordinator.email
+                }
+            })
+            
+        except json.JSONDecodeError:
+            return JsonResponse({'error': '无效的JSON数据'}, status=400)
+        except Exception as e:
+            import traceback
+            error_traceback = traceback.format_exc()
+            error_msg = f'设置负责人失败: {str(e)}'
+            
+            from django.conf import settings
+            if settings.DEBUG:
+                error_msg = f'{error_msg}\n详细错误：{error_traceback}'
+            
+            return JsonResponse({'error': error_msg}, status=500)
+    
+    def delete(self, request, client_id):
+        """删除客户负责人"""
+        try:
+            import json
+            from django.db import connection
+            
+            # 验证客户是否存在
+            client = Clients.objects.filter(id=client_id).first()
+            if not client:
+                return JsonResponse({'error': '客户不存在'}, status=404)
+            
+            # 获取 ClientProfile
+            profile = ClientProfiles.objects.filter(client_id=client_id).first()
+            if not profile:
+                return JsonResponse({'error': '客户资料不存在'}, status=404)
+            
+            # 获取当前的负责人ID（如果有）
+            coordinator_id = None
+            other_info = profile.other_info or {}
+            if 'coordinator' in other_info:
+                coordinator_id = other_info.get('coordinator')
+                del other_info['coordinator']
+            
+            # 更新数据库 - 使用事务确保数据一致性
+            with connection.cursor() as cursor:
+                # 1. 更新 client_profiles.other_info（移除 coordinator）
+                cursor.execute("""
+                    UPDATE client_profiles 
+                    SET other_info = %s
+                    WHERE client_id = %s
+                """, [json.dumps(other_info), client_id])
+                
+                # 2. 从 user_clients 表中删除记录
+                # 如果知道具体的负责人ID，只删除该记录；否则删除该客户的所有记录
+                if coordinator_id:
+                    cursor.execute("""
+                        DELETE FROM user_clients 
+                        WHERE user_id = %s AND client_id = %s
+                    """, [coordinator_id, client_id])
+                else:
+                    # 如果不知道具体的负责人ID，删除该客户的所有记录
+                    cursor.execute("""
+                        DELETE FROM user_clients 
+                        WHERE client_id = %s
+                    """, [client_id])
+            
+            return JsonResponse({
+                'success': True,
+                'message': '负责人已删除'
+            })
+            
+        except Exception as e:
+            import traceback
+            error_traceback = traceback.format_exc()
+            error_msg = f'删除负责人失败: {str(e)}'
+            
+            from django.conf import settings
+            if settings.DEBUG:
+                error_msg = f'{error_msg}\n详细错误：{error_traceback}'
+            
+            return JsonResponse({'error': error_msg}, status=500)
+
+
+class ExportClientsExcelView(LoginRequiredMixin, View):
+    """导出客户数据为Excel"""
+    
+    def get(self, request):
+        # 获取筛选参数（与HomeView相同的筛选逻辑）
+        membership_level = request.GET.get('membership_level')
+        country = request.GET.get('country')
+        city = request.GET.get('city')
+        date_from = request.GET.get('date_from')
+        date_to = request.GET.get('date_to')
+        
+        # 获取所有客户端数据并应用筛选（不使用分页，导出所有符合条件的）
+        all_clients = Clients.objects.all()
+        
+        # 会员等级筛选
+        if membership_level:
+            try:
+                all_clients = all_clients.filter(membership_level=int(membership_level))
+            except (ValueError, TypeError):
+                pass
+        
+        # 国家/城市筛选
+        if country or city:
+            profiles_filter = ClientProfiles.objects.all()
+            if country:
+                profiles_filter = profiles_filter.filter(country=country)
+            if city:
+                profiles_filter = profiles_filter.filter(city__icontains=city)
+            
+            client_ids = profiles_filter.values_list('client_id', flat=True)
+            all_clients = all_clients.filter(id__in=client_ids)
+        
+        # 注册日期筛选
+        if date_from:
+            try:
+                date_from_obj = datetime.strptime(date_from, '%Y-%m-%d').date()
+                all_clients = all_clients.filter(created_at__date__gte=date_from_obj)
+            except (ValueError, TypeError):
+                pass
+        
+        if date_to:
+            try:
+                date_to_obj = datetime.strptime(date_to, '%Y-%m-%d').date()
+                all_clients = all_clients.filter(created_at__date__lte=date_to_obj)
+            except (ValueError, TypeError):
+                pass
+        
+        # 排序
+        all_clients = all_clients.order_by('-created_at')
+        
+        # 批量获取所有 profile
+        client_ids = [client.id for client in all_clients]
+        profiles_dict = {
+            profile.client_id: profile 
+            for profile in ClientProfiles.objects.filter(client_id__in=client_ids)
+        }
+        
+        # 创建Excel工作簿
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "客户列表"
+        
+        # 定义表头
+        headers = ['姓名', '年龄', '性别', '收入', '会员等级', '国家', '城市', '注册日期']
+        header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
+        header_font = Font(bold=True, color="FFFFFF", size=12)
+        
+        # 写入表头
+        for col_num, header in enumerate(headers, 1):
+            cell = ws.cell(row=1, column=col_num)
+            cell.value = header
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal='center', vertical='center')
+        
+        # 会员等级映射
+        membership_level_map = {
+            1: '普通会员',
+            2: '中级会员',
+            3: '高级会员',
+        }
+        
+        # 写入数据
+        row_num = 2
+        for client in all_clients:
+            profile = profiles_dict.get(client.id)
+            
+            # 性别显示
+            gender_display = ''
+            if profile and profile.gender:
+                if profile.gender == 'male' or profile.gender == '男':
+                    gender_display = '男'
+                elif profile.gender == 'female' or profile.gender == '女':
+                    gender_display = '女'
+                else:
+                    gender_display = profile.gender
+            
+            # 会员等级显示
+            membership_display = ''
+            if client.membership_level:
+                membership_display = membership_level_map.get(client.membership_level, '')
+            
+            # 写入行数据
+            ws.cell(row=row_num, column=1, value=client.username or client.email or '未命名')
+            ws.cell(row=row_num, column=2, value=profile.age if profile else None)
+            ws.cell(row=row_num, column=3, value=gender_display)
+            ws.cell(row=row_num, column=4, value=float(profile.income) if profile and profile.income else None)
+            ws.cell(row=row_num, column=5, value=membership_display)
+            ws.cell(row=row_num, column=6, value=profile.country if profile else None)
+            ws.cell(row=row_num, column=7, value=profile.city if profile else None)
+            ws.cell(row=row_num, column=8, value=client.created_at.strftime('%Y-%m-%d') if client.created_at else None)
+            
+            row_num += 1
+        
+        # 调整列宽
+        column_widths = [20, 10, 10, 15, 15, 15, 15, 15]
+        for col_num, width in enumerate(column_widths, 1):
+            ws.column_dimensions[get_column_letter(col_num)].width = width
+        
+        # 设置行高
+        ws.row_dimensions[1].height = 25
+        
+        # 创建HTTP响应
+        response = HttpResponse(
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        filename = f"客户列表_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        
+        # 保存工作簿到响应
+        wb.save(response)
+        
+        return response
 

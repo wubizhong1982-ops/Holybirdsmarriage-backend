@@ -100,6 +100,44 @@ class ClientProfiles(models.Model):
         managed = False  
         db_table = 'client_profiles'
 
+
+class UsersClients(models.Model):
+    """用户-客户关联表 - 存储用户负责的客户关系"""
+    id = models.BigIntegerField(primary_key=True)
+    user = models.ForeignKey(
+        'users.User',
+        on_delete=models.CASCADE,
+        db_column='user_id',
+        related_name='assigned_clients',
+        verbose_name='用户'
+    )
+    client = models.ForeignKey(
+        'Clients',
+        on_delete=models.CASCADE,
+        db_column='client_id',
+        related_name='assigned_users',
+        verbose_name='客户'
+    )
+    assigned_at = models.DateTimeField(verbose_name='分配时间')
+    is_primary = models.BooleanField(default=False, verbose_name='是否为主要负责人')
+    notes = models.TextField(blank=True, null=True, verbose_name='备注')
+    created_at = models.DateTimeField(verbose_name='创建时间')
+    updated_at = models.DateTimeField(verbose_name='更新时间')
+
+    class Meta:
+        managed = False
+        db_table = 'user_clients'
+        unique_together = (('user', 'client'),)  # 确保一个用户对一个客户只有一条记录
+        indexes = [
+            models.Index(fields=['user_id']),
+            models.Index(fields=['client_id']),
+            models.Index(fields=['is_primary']),
+        ]
+
+    def __str__(self):
+        return f"{self.user} - {self.client}"
+
+
 class QuestionOptions(models.Model):
     id = models.UUIDField(primary_key=True)
     question = models.ForeignKey('Questions', models.DO_NOTHING)
