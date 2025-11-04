@@ -224,12 +224,62 @@ class HomeView(LoginRequiredMixin, TemplateView):
         except Exception:
             total_clients = 0
         
-        # 计算当前用户负责的客户数量
+        # 计算当前用户负责的客户数量并获取客户列表
         try:
             current_user_id = self.request.user.id
-            coordinator_clients_count = UsersClients.objects.filter(user_id=current_user_id).count()
-        except Exception:
+            from django.db import connection
+            
+            # 获取当前用户负责的所有客户ID
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    SELECT client_id 
+                    FROM user_clients 
+                    WHERE user_id = %s
+                    ORDER BY assigned_at DESC
+                """, [current_user_id])
+                client_ids = [row[0] for row in cursor.fetchall()]
+            
+            coordinator_clients_count = len(client_ids)
+            
+            # 批量获取客户信息
+            my_clients_list = []
+            if client_ids:
+                clients = Clients.objects.filter(id__in=client_ids).select_related('avatar')
+                # 获取所有头像ID
+                avatar_ids = [c.avatar_id for c in clients if c.avatar_id]
+                avatars_dict = {}
+                if avatar_ids:
+                    from holy_marriage_backend.images.models import CustomImage
+                    avatars = CustomImage.objects.filter(id__in=avatar_ids)
+                    for avatar in avatars:
+                        avatars_dict[avatar.id] = avatar
+                
+                for client in clients:
+                    # 获取客户头像URL
+                    avatar_url = None
+                    if client.avatar_id and client.avatar_id in avatars_dict:
+                        try:
+                            avatar = avatars_dict[client.avatar_id]
+                            # 获取头像的URL（使用Wagtail的图片服务）
+                            avatar_url = avatar.get_rendition('fill-100x100').url
+                        except Exception:
+                            pass
+                    
+                    my_clients_list.append({
+                        'id': str(client.id),
+                        'name': client.username or client.email or '未命名',
+                        'avatar_url': avatar_url,
+                    })
+            context['my_clients'] = my_clients_list
+        except Exception as e:
             coordinator_clients_count = 0
+            context['my_clients'] = []
+            # 在调试模式下记录错误
+            import traceback
+            from django.conf import settings
+            if settings.DEBUG:
+                print(f"Error getting my clients: {e}")
+                traceback.print_exc()
         
         context['stats'] = [
             {

@@ -1,0 +1,56 @@
+{% load static %}
+
+<!-- 
+我的客户卡片区域组件
+
+参数:
+- my_clients: 当前用户负责的客户列表，每个元素包含 {id, name, avatar_url}
+-->
+
+{% if my_clients %}
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center mb-3">
+                <h4 class="mb-0" style="color: #e0e0e0;">
+                    <i class="fas fa-user-tie me-2"></i>
+                    我的客户
+                </h4>
+                <span class="badge bg-primary ms-2">{{ my_clients|length }}</span>
+            </div>
+            
+            <div class="row g-3">
+                {% for client in my_clients %}
+                    <div class="col-md-2 col-lg-2 col-xl-2 cursor-pointer hover-scale card-hover-effect">
+                        <div class="card h-100 border-0 shadow-sm" style="background-color: #2d3748; border: 1px solid #4a5568 !important; transition: transform 0.2s ease, box-shadow 0.2s ease;">
+                            <div class="card-body text-center py-4">
+                                <!-- 客户头像 -->
+                                <div class="mb-3">
+                                    {% if client.avatar_url %}
+                                        <img src="{{ client.avatar_url }}" 
+                                             alt="{{ client.name }}" 
+                                             class="rounded-circle"
+                                             style="width: 80px; height: 80px; object-fit: cover; border: 2px solid #667eea;">
+                                    {% else %}
+                                        <div class="rounded-circle d-inline-flex align-items-center justify-content-center"
+                                             style="width: 80px; height: 80px; background-color: #667eea; border: 2px solid #667eea;">
+                                            <i class="fas fa-user fa-2x" style="color: #ffffff;"></i>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                                
+                                <!-- 客户名称 -->
+                                <h6 class="mb-0" style="color: #e0e0e0;">
+                                    {{ client.name }}
+                                </h6>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+{% endif %}
+
+
+
+

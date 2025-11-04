@@ -15,3 +15,4 @@ ADD COLUMN IF NOT EXISTS label_en TEXT;
 -- AND column_name = 'label_en';
 
 
+

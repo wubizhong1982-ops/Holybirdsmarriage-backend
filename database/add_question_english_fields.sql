@@ -20,3 +20,4 @@ ADD COLUMN IF NOT EXISTS placeholder_en TEXT;
 -- AND column_name IN ('prompt_en', 'placeholder_en');
 
 
+
