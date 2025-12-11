@@ -6,11 +6,16 @@ from django.views.generic import TemplateView, DetailView
 from django.views import View
 from django.http import Http404, JsonResponse, HttpResponse
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+from django.core.mail import send_mail, EmailMultiAlternatives
+from django.conf import settings
+from django.db.models import Q
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill
 from openpyxl.utils import get_column_letter
 import json
 import uuid
+import re
+import logging
 from datetime import datetime
 from .models import HomePage, ActivityPage, StaticPage, ContentModule, ActivitiesPage
 from .serializers import (
@@ -1243,4 +1248,262 @@ class ExportClientsExcelView(LoginRequiredMixin, View):
         wb.save(response)
         
         return response
+
+
+class EmailComposeView(LoginRequiredMixin, TemplateView):
+    """邮件编辑页面"""
+    template_name = "pages/email_compose.html"
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        
+        # 获取筛选参数（用于预填充客户筛选条件）
+        membership_level = self.request.GET.get('membership_level')
+        country = self.request.GET.get('country')
+        city = self.request.GET.get('city')
+        date_from = self.request.GET.get('date_from')
+        date_to = self.request.GET.get('date_to')
+        
+        # 获取所有国家列表（用于筛选下拉框）
+        countries = ClientProfiles.objects.exclude(country__isnull=True).exclude(country='').values_list('country', flat=True).distinct().order_by('country')
+        context['countries'] = list(countries)
+        
+        # 传递当前筛选参数
+        context['current_filters'] = {
+            'membership_level': membership_level or '',
+            'country': country or '',
+            'city': city or '',
+            'date_from': date_from or '',
+            'date_to': date_to or '',
+        }
+        
+        return context
+
+
+class SendEmailAPIView(LoginRequiredMixin, View):
+    """发送邮件API"""
+    
+    def post(self, request):
+        try:
+            data = json.loads(request.body)
+            subject = data.get('subject', '').strip()
+            content = data.get('content', '').strip()
+            is_html = data.get('is_html', True)
+            
+            # 筛选条件
+            membership_level = data.get('membership_level')
+            country = data.get('country')
+            city = data.get('city')
+            date_from = data.get('date_from')
+            date_to = data.get('date_to')
+            selected_client_ids = data.get('selected_client_ids', [])  # 选中的客户ID列表
+            
+            if not subject:
+                return JsonResponse({'error': '邮件主题不能为空'}, status=400)
+            
+            if not content:
+                return JsonResponse({'error': '邮件内容不能为空'}, status=400)
+            
+            # 获取收件人列表
+            clients_query = Clients.objects.filter(email__isnull=False).exclude(email='')
+            
+            # 如果指定了选中的客户ID，优先使用
+            if selected_client_ids:
+                try:
+                    client_ids = [uuid.UUID(cid) for cid in selected_client_ids]
+                    clients_query = clients_query.filter(id__in=client_ids)
+                except (ValueError, TypeError):
+                    return JsonResponse({'error': '无效的客户ID格式'}, status=400)
+            else:
+                # 否则使用筛选条件
+                # 会员等级筛选
+                if membership_level:
+                    try:
+                        clients_query = clients_query.filter(membership_level=int(membership_level))
+                    except (ValueError, TypeError):
+                        pass
+                
+                # 国家/城市筛选
+                if country or city:
+                    profiles_filter = ClientProfiles.objects.all()
+                    if country:
+                        profiles_filter = profiles_filter.filter(country=country)
+                    if city:
+                        profiles_filter = profiles_filter.filter(city__icontains=city)
+                    
+                    client_ids = profiles_filter.values_list('client_id', flat=True)
+                    clients_query = clients_query.filter(id__in=client_ids)
+                
+                # 注册日期筛选
+                if date_from:
+                    try:
+                        date_from_obj = datetime.strptime(date_from, '%Y-%m-%d').date()
+                        clients_query = clients_query.filter(created_at__date__gte=date_from_obj)
+                    except (ValueError, TypeError):
+                        pass
+                
+                if date_to:
+                    try:
+                        date_to_obj = datetime.strptime(date_to, '%Y-%m-%d').date()
+                        clients_query = clients_query.filter(created_at__date__lte=date_to_obj)
+                    except (ValueError, TypeError):
+                        pass
+            
+            # 获取所有符合条件的客户邮箱
+            clients = clients_query.values_list('email', flat=True).distinct()
+            recipient_list = list(clients)
+            
+            if not recipient_list:
+                return JsonResponse({'error': '没有找到符合条件的客户邮箱'}, status=400)
+            
+            # 发送邮件
+            success_count = 0
+            failed_count = 0
+            failed_emails = []
+            
+            for recipient_email in recipient_list:
+                try:
+                    if is_html:
+                        # 发送HTML邮件
+                        # 从HTML中提取纯文本（简单处理）
+                        text_content = re.sub(r'<[^>]+>', '', content).strip()
+                        if not text_content:
+                            text_content = content
+                        
+                        msg = EmailMultiAlternatives(
+                            subject=subject,
+                            body=text_content,  # 纯文本版本（用于不支持HTML的客户端）
+                            from_email=settings.DEFAULT_FROM_EMAIL,
+                            to=[recipient_email],
+                        )
+                        msg.attach_alternative(content, "text/html")
+                        msg.send()
+                    else:
+                        # 发送纯文本邮件
+                        send_mail(
+                            subject=subject,
+                            message=content,
+                            from_email=settings.DEFAULT_FROM_EMAIL,
+                            recipient_list=[recipient_email],
+                            fail_silently=False,
+                        )
+                    success_count += 1
+                except Exception as e:
+                    logger = logging.getLogger(__name__)
+                    error_msg = str(e)
+                    logger.error(f'邮件发送失败 - 收件人: {recipient_email}, 错误: {error_msg}', exc_info=True)
+                    failed_count += 1
+                    failed_emails.append({
+                        'email': recipient_email,
+                        'error': error_msg
+                    })
+            
+            # 记录发送结果
+            logger = logging.getLogger(__name__)
+            logger.info(f'邮件发送完成 - 总数: {len(recipient_list)}, 成功: {success_count}, 失败: {failed_count}')
+            
+            return JsonResponse({
+                'success': True,
+                'message': f'邮件发送完成：成功 {success_count} 封，失败 {failed_count} 封',
+                'success_count': success_count,
+                'failed_count': failed_count,
+                'total_count': len(recipient_list),
+                'failed_emails': failed_emails[:20]  # 返回前20个失败的邮箱（增加显示数量）
+            })
+            
+        except json.JSONDecodeError:
+            return JsonResponse({'error': '无效的JSON数据'}, status=400)
+        except Exception as e:
+            return JsonResponse({'error': f'发送邮件时发生错误: {str(e)}'}, status=500)
+
+
+class GetFilteredClientsAPIView(LoginRequiredMixin, View):
+    """获取筛选后的客户列表API（用于邮件发送前预览）"""
+    
+    def post(self, request):
+        try:
+            data = json.loads(request.body)
+            
+            # 筛选条件
+            membership_level = data.get('membership_level')
+            country = data.get('country')
+            city = data.get('city')
+            date_from = data.get('date_from')
+            date_to = data.get('date_to')
+            selected_client_ids = data.get('selected_client_ids', [])
+            
+            # 获取客户列表
+            clients_query = Clients.objects.filter(email__isnull=False).exclude(email='')
+            
+            # 如果指定了选中的客户ID，优先使用
+            if selected_client_ids:
+                try:
+                    client_ids = [uuid.UUID(cid) for cid in selected_client_ids]
+                    clients_query = clients_query.filter(id__in=client_ids)
+                except (ValueError, TypeError):
+                    return JsonResponse({'error': '无效的客户ID格式'}, status=400)
+            else:
+                # 否则使用筛选条件
+                if membership_level:
+                    try:
+                        clients_query = clients_query.filter(membership_level=int(membership_level))
+                    except (ValueError, TypeError):
+                        pass
+                
+                if country or city:
+                    profiles_filter = ClientProfiles.objects.all()
+                    if country:
+                        profiles_filter = profiles_filter.filter(country=country)
+                    if city:
+                        profiles_filter = profiles_filter.filter(city__icontains=city)
+                    
+                    client_ids = profiles_filter.values_list('client_id', flat=True)
+                    clients_query = clients_query.filter(id__in=client_ids)
+                
+                if date_from:
+                    try:
+                        date_from_obj = datetime.strptime(date_from, '%Y-%m-%d').date()
+                        clients_query = clients_query.filter(created_at__date__gte=date_from_obj)
+                    except (ValueError, TypeError):
+                        pass
+                
+                if date_to:
+                    try:
+                        date_to_obj = datetime.strptime(date_to, '%Y-%m-%d').date()
+                        clients_query = clients_query.filter(created_at__date__lte=date_to_obj)
+                    except (ValueError, TypeError):
+                        pass
+            
+            # 获取客户信息
+            clients = clients_query.values('id', 'username', 'email', 'membership_level', 'created_at')
+            
+            # 批量获取profile信息
+            client_ids = [c['id'] for c in clients]
+            profiles_dict = {
+                profile.client_id: profile 
+                for profile in ClientProfiles.objects.filter(client_id__in=client_ids)
+            }
+            
+            clients_list = []
+            for client in clients:
+                profile = profiles_dict.get(client['id'])
+                clients_list.append({
+                    'id': str(client['id']),
+                    'name': client['username'] or client['email'] or '未命名',
+                    'email': client['email'],
+                    'country': profile.country if profile else None,
+                    'city': profile.city if profile else None,
+                    'membership_level': client['membership_level'],
+                })
+            
+            return JsonResponse({
+                'success': True,
+                'count': len(clients_list),
+                'clients': clients_list
+            })
+            
+        except json.JSONDecodeError:
+            return JsonResponse({'error': '无效的JSON数据'}, status=400)
+        except Exception as e:
+            return JsonResponse({'error': f'获取客户列表时发生错误: {str(e)}'}, status=500)
 

@@ -1,6 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import HomeView, HomePageViewSet, ActivityPageViewSet, StaticPageViewSet, ContentModuleViewSet, ActivityPageDetailView, StaticPageDetailView, QuestionsManagementView, ExportClientsExcelView, ClientCoordinatorAPIView
+from .views import HomeView, HomePageViewSet, ActivityPageViewSet, StaticPageViewSet, ContentModuleViewSet, ActivityPageDetailView, StaticPageDetailView, QuestionsManagementView, ExportClientsExcelView, ClientCoordinatorAPIView, EmailComposeView, SendEmailAPIView, GetFilteredClientsAPIView
 from holy_marriage_backend.business.views import ClientNotesView
 
 router = DefaultRouter()
@@ -22,6 +22,12 @@ urlpatterns = [
     path('sections/<uuid:section_id>/questions/', QuestionsManagementView.as_view(), name='manage_questions'),
     # 客户笔记页面
     path('clients/<uuid:client_id>/notes/', ClientNotesView.as_view(), name='client_notes'),
+    # 邮件编辑页面
+    path('email/compose/', EmailComposeView.as_view(), name='email_compose'),
+    # 邮件发送API
+    path('api/email/send/', SendEmailAPIView.as_view(), name='send_email_api'),
+    # 获取筛选后的客户列表API
+    path('api/email/clients/', GetFilteredClientsAPIView.as_view(), name='get_filtered_clients_api'),
     # 注意：移除了activity/路径，让Wagtail处理ActivityPage的路由
     # ActivityPage作为ActivitiesPage的子页面，URL应该是 /activities/ACT_20251024024542_c00c75d1/
     # 注意：移除了activities/路径，让Wagtail处理ActivitiesPage的路由

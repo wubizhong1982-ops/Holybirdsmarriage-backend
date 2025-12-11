@@ -3,6 +3,8 @@ from .base import INSTALLED_APPS
 from .base import MIDDLEWARE
 from .base import env
 
+# base.py 已经会读取根目录的 .env 文件，无需额外代码
+
 # GENERAL
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#debug
@@ -42,9 +44,35 @@ CACHES = {
 # EMAIL
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#email-host
-# EMAIL_HOST = env("EMAIL_HOST", default="mailpit")
+EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
 # https://docs.djangoproject.com/en/dev/ref/settings/#email-port
-# EMAIL_PORT = 1025
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+# https://docs.djangoproject.com/en/dev/ref/settings/#email-use-tls
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+# https://docs.djangoproject.com/en/dev/ref/settings/#email-host-user
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+# https://docs.djangoproject.com/en/dev/ref/settings/#email-host-password
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+# https://docs.djangoproject.com/en/dev/ref/settings/#default-from-email
+DEFAULT_FROM_EMAIL = env(
+    "DJANGO_DEFAULT_FROM_EMAIL",
+    default=EMAIL_HOST_USER or "Holy Marriage Backend <noreply@example.com>",
+)
+# https://docs.djangoproject.com/en/dev/ref/settings/#server-email
+SERVER_EMAIL = env("DJANGO_SERVER_EMAIL", default=DEFAULT_FROM_EMAIL)
+
+# 调试信息：显示邮件配置（仅在DEBUG模式下）
+if DEBUG:
+    print("=" * 60)
+    print("邮件配置信息:")
+    print(f"  EMAIL_HOST: {EMAIL_HOST}")
+    print(f"  EMAIL_PORT: {EMAIL_PORT}")
+    print(f"  EMAIL_USE_TLS: {EMAIL_USE_TLS}")
+    print(f"  EMAIL_HOST_USER: {EMAIL_HOST_USER}")
+    print(f"  EMAIL_HOST_PASSWORD: {'***' if EMAIL_HOST_PASSWORD else '(empty)'}")
+    print(f"  DEFAULT_FROM_EMAIL: {DEFAULT_FROM_EMAIL}")
+    print(f"  SERVER_EMAIL: {SERVER_EMAIL}")
+    print("=" * 60)
 
 # WhiteNoise
 # ------------------------------------------------------------------------------

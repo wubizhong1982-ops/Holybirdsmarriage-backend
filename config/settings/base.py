@@ -17,8 +17,10 @@ if READ_DOT_ENV_FILE:
     env.read_env(str(BASE_DIR / ".env"))
     # 也尝试读取 .env.local 文件
     env.read_env(str(BASE_DIR / ".env.local"))
-    # 读取 .envs 目录下的环境文件
-    env.read_env(str(BASE_DIR / ".envs" / "local" / ".django"))
+    # 读取 .envs 目录下的环境文件（如果存在，用于 Docker Compose）
+    envs_django_file = BASE_DIR / ".envs" / "local" / ".django"
+    if envs_django_file.exists():
+        env.read_env(str(envs_django_file))
 
 # GENERAL
 # ------------------------------------------------------------------------------
@@ -106,7 +108,7 @@ THIRD_PARTY_APPS = [
     "allauth.account",
     "allauth.mfa",
     "allauth.socialaccount",
-    "django_celery_beat",
+    # "django_celery_beat",  # 已改用 Render Cron Jobs，不再需要 Celery Beat
     "rest_framework",
     "rest_framework.authtoken",
     "corsheaders",
