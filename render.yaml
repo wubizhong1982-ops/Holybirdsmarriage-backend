@@ -1,6 +1,7 @@
 services:
   - type: web
     name: holy-marriage-backend
+    runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free  # 可以升级到 starter, standard 等付费计划
     envVars:
