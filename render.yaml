@@ -23,35 +23,9 @@ services:
       - key: DJANGO_SERVER_EMAIL
         value: noreply@holy-birds-backend.onrender.com
 
-  # 每日邮件发送定时任务（使用 Cron Job）
-  - type: cron
-    name: daily-email-cron
-    schedule: "0 9 * * *"  # 每天上午9点执行（UTC时间，可根据需要调整）
-    dockerfilePath: ./Dockerfile
-    envVars:
-      - key: DJANGO_SETTINGS_MODULE
-        value: config.settings.production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: holy-marriage-db
-          property: connectionString
-      - key: DJANGO_DEFAULT_FROM_EMAIL
-        value: noreply@holy-birds-backend.onrender.com
-      - key: DJANGO_SERVER_EMAIL
-        value: noreply@holy-birds-backend.onrender.com
-      # 邮件配置（从环境变量读取）
-      - key: EMAIL_HOST
-        value: smtp.gmail.com
-      - key: EMAIL_PORT
-        value: "587"
-      - key: EMAIL_USE_TLS
-        value: "True"
-      - key: EMAIL_HOST_USER
-        sync: false  # 需要在 Render Dashboard 中手动设置
-      - key: EMAIL_HOST_PASSWORD
-        sync: false  # 需要在 Render Dashboard 中手动设置
-    # Docker 容器中执行命令，使用 sh -c 确保命令正确执行
-    command: sh -c "python manage.py send_daily_emails"
+  # 注意：Cron Job 需要在 Render Dashboard 中手动创建
+  # render.yaml 中的 cron 类型不支持 command 字段
+  # 请参考 RENDER_CRON_DEPLOYMENT.md 中的手动创建步骤
 
 databases:
   - name: holy-marriage-db

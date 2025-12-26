@@ -74,9 +74,9 @@ git push
 #### 2. 配置 Cron Job
 
 - **Name**: `daily-email-cron`
-- **Schedule**: `0 9 * * *`（每天上午 9 点 UTC 时间）
+- **Schedule**: `0 9 * * *`（每天 UTC 时间 9 点 = 中国时间 17:00 晚上5点）
 - **Dockerfile Path**: `./Dockerfile`
-- **Command**: `sh -c "python manage.py send_daily_emails"`
+- **Docker Command**: 留空（使用 Dockerfile 中的默认 CMD，通过 CRON_COMMAND 环境变量控制）
 
 #### 3. 设置环境变量
 
@@ -84,6 +84,7 @@ git push
 
 | Key | Value |
 |-----|-------|
+| `CRON_COMMAND` | `python manage.py send_daily_emails` |
 | `DJANGO_SETTINGS_MODULE` | `config.settings.production` |
 | `DATABASE_URL` | （从数据库服务自动获取） |
 | `EMAIL_HOST` | `smtp.gmail.com` |
@@ -93,6 +94,10 @@ git push
 | `EMAIL_HOST_PASSWORD` | 您的 Gmail 应用专用密码 |
 | `DJANGO_DEFAULT_FROM_EMAIL` | 您的 Gmail 邮箱 |
 | `DJANGO_SERVER_EMAIL` | 您的 Gmail 邮箱 |
+
+**重要说明**：
+- `CRON_COMMAND` 环境变量用于指定要执行的命令
+- Dockerfile 会自动检测 `CRON_COMMAND` 环境变量，如果设置了就执行该命令，否则执行 Web 服务启动流程
 
 #### 4. 连接数据库
 
@@ -220,6 +225,8 @@ Render 使用标准的 cron 表达式格式：`分钟 小时 日 月 星期`
 - [Render Cron Jobs 文档](https://render.com/docs/cron-jobs)
 - [Cron 表达式生成器](https://crontab.guru/)
 - [Gmail 应用专用密码设置指南](EMAIL_SETUP.md)
+
+
 
 
 

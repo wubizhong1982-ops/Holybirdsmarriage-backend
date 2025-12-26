@@ -71,5 +71,6 @@ RUN DATABASE_URL="" \
 # 暴露端口，Render 使用 PORT 环境变量
 EXPOSE $PORT
 
-# 启动命令，Gunicorn 可以同时处理多个请求，性能更好；WSGI - Web 服务器网关接口，让 Gunicorn 和 Django 能够"对话"
-CMD ["sh", "-c", "python manage.py collectstatic --noinput && python database/create_admin_user.py && gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --chdir=/app"]
+# 启动命令，支持通过 CRON_COMMAND 环境变量执行自定义命令（用于 Cron Job）
+# 如果设置了 CRON_COMMAND，则执行该命令；否则执行正常的 Web 服务启动流程
+CMD ["sh", "-c", "if [ -n \"$CRON_COMMAND\" ]; then $CRON_COMMAND; else python manage.py collectstatic --noinput && python database/create_admin_user.py && gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --chdir=/app; fi"]
