@@ -121,17 +121,22 @@ SECURE_CONTENT_TYPE_NOSNIFF = env.bool(
 INSTALLED_APPS += ["storages"]
 
 # Cloudflare R2 Storage Configuration
-# 只有当 R2_BUCKET_NAME 环境变量存在时才使用 R2 存储
-if env("R2_BUCKET_NAME", default=None):
+# 只有当所有必需的 R2 环境变量都存在时才使用 R2 存储
+r2_bucket_name = env("R2_BUCKET_NAME", default=None)
+r2_endpoint_url = env("R2_ENDPOINT_URL", default=None)
+r2_access_key_id = env("R2_ACCESS_KEY_ID", default=None)
+r2_secret_access_key = env("R2_SECRET_ACCESS_KEY", default=None)
+
+if r2_bucket_name and r2_endpoint_url and r2_access_key_id and r2_secret_access_key:
     STORAGES = {
         "default": {
             "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
             "OPTIONS": {
-                "bucket_name": env("R2_BUCKET_NAME"),
+                "bucket_name": r2_bucket_name,
                 "region_name": "auto",
-                "endpoint_url": env("R2_ENDPOINT_URL"),
-                "access_key": env("R2_ACCESS_KEY_ID"),
-                "secret_key": env("R2_SECRET_ACCESS_KEY"),
+                "endpoint_url": r2_endpoint_url,
+                "access_key": r2_access_key_id,
+                "secret_key": r2_secret_access_key,
                 "file_overwrite": False,
                 "default_acl": "public-read",  # 设置为公共读取
                 "querystring_auth": False,  # 不使用预签名URL

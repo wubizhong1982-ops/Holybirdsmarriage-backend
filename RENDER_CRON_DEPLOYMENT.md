@@ -4,6 +4,16 @@
 
 本项目使用 Render 的 Cron Jobs 功能来实现每日自动发送邮件，替代了之前的 Celery Beat 方案。
 
+### ⚙️ Settings 配置说明
+
+Cron Job 使用专门的 `config.settings.cron` 设置文件，而不是 `config.settings.production`。原因如下：
+
+- **Cron Job 不需要 R2 存储**：Cron Job 只执行邮件发送等任务，不需要处理文件上传，因此不需要 Cloudflare R2 存储配置
+- **避免环境变量依赖**：使用 `config.settings.cron` 后，Cron Job 不需要设置任何 R2 相关的环境变量（`R2_BUCKET_NAME`、`R2_ENDPOINT_URL` 等）
+- **更清晰的配置分离**：Web 服务和 Cron Job 使用不同的设置文件，配置更加清晰和独立
+
+`config.settings.cron` 继承自 `config.settings.production`，但覆盖了存储相关的配置，使用简单的文件系统存储（实际上 Cron Job 不会使用文件存储）。
+
 ## 🚀 部署步骤
 
 ### 方法一：使用 render.yaml（推荐）
@@ -25,7 +35,7 @@ services:
     dockerfilePath: ./Dockerfile
     envVars:
       - key: DJANGO_SETTINGS_MODULE
-        value: config.settings.production
+        value: config.settings.cron
       - key: DATABASE_URL
         fromDatabase:
           name: holy-marriage-db
@@ -85,7 +95,7 @@ git push
 | Key | Value |
 |-----|-------|
 | `CRON_COMMAND` | `python manage.py send_daily_emails` |
-| `DJANGO_SETTINGS_MODULE` | `config.settings.production` |
+| `DJANGO_SETTINGS_MODULE` | `config.settings.cron` |
 | `DATABASE_URL` | （从数据库服务自动获取） |
 | `EMAIL_HOST` | `smtp.gmail.com` |
 | `EMAIL_PORT` | `587` |
@@ -98,6 +108,7 @@ git push
 **重要说明**：
 - `CRON_COMMAND` 环境变量用于指定要执行的命令
 - Dockerfile 会自动检测 `CRON_COMMAND` 环境变量，如果设置了就执行该命令，否则执行 Web 服务启动流程
+- `DJANGO_SETTINGS_MODULE` 设置为 `config.settings.cron`，这是专门为 Cron Job 创建的设置文件，不需要 R2 存储配置，避免需要设置 R2 相关的环境变量
 
 #### 4. 连接数据库
 
