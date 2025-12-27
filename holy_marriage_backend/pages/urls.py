@@ -1,6 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import HomeView, HomePageViewSet, ActivityPageViewSet, StaticPageViewSet, ContentModuleViewSet, ActivityPageDetailView, StaticPageDetailView, QuestionsManagementView, ExportClientsExcelView, ClientCoordinatorAPIView, EmailComposeView, SendEmailAPIView, GetFilteredClientsAPIView
+from .views import HomeView, HomePageViewSet, ActivityPageViewSet, StaticPageViewSet, ContentModuleViewSet, ActivityPageDetailView, StaticPageDetailView, QuestionsManagementView, ExpectationQuestionsManagementView, ExportClientsExcelView, ClientCoordinatorAPIView, EmailComposeView, SendEmailAPIView, GetFilteredClientsAPIView, ExpectationQuestionAPIView, AvailableQuestionsAPIView
 from holy_marriage_backend.business.views import ClientNotesView
 
 router = DefaultRouter()
@@ -20,6 +20,13 @@ urlpatterns = [
     path('api/clients/<uuid:client_id>/coordinator/', ClientCoordinatorAPIView.as_view(), name='client_coordinator'),
     # 问题管理页面
     path('sections/<uuid:section_id>/questions/', QuestionsManagementView.as_view(), name='manage_questions'),
+    # 期望问卷问题管理页面
+    path('sections/<uuid:section_id>/expectation-questions/', ExpectationQuestionsManagementView.as_view(), name='manage_expectation_questions'),
+    # 期望问卷问题管理 API
+    path('api/business/expectation-questions/', ExpectationQuestionAPIView.as_view(), name='expectation_question_api'),
+    path('api/business/expectation-questions/<uuid:reference_id>/', ExpectationQuestionAPIView.as_view(), name='expectation_question_api_detail'),
+    # 获取可用问题列表 API（用于选择问题）
+    path('api/business/available-questions/', AvailableQuestionsAPIView.as_view(), name='available_questions_api'),
     # 客户笔记页面
     path('clients/<uuid:client_id>/notes/', ClientNotesView.as_view(), name='client_notes'),
     # 邮件编辑页面

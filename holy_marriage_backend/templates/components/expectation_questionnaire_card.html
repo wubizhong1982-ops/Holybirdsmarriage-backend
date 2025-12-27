@@ -1,0 +1,147 @@
+{% load static %}
+
+<!-- 期望问卷卡片组件 -->
+<div class="questionnaire-card mb-4">
+    <div class="card shadow-sm border-0" style="background-color: #2d3748; border: 1px solid #4a5568;">
+        <!-- 卡片头部 -->
+        <div class="card-header bg-gradient text-white" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+            <div class="d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-heart fa-2x me-3"></i>
+                    <div>
+                        <h5 class="mb-0 fw-bold">{{ questionnaire.cn_name|default:questionnaire.name }}</h5>
+                        <small class="opacity-75">
+                            <i class="fas fa-calendar-alt me-1"></i>
+                            {% if questionnaire.updated_at %}
+                                {{ questionnaire.updated_at|date:"Y-m-d H:i" }}
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+                {% if questionnaire.is_active %}
+                    <span class="badge bg-success rounded-pill px-3 py-2">
+                        <i class="fas fa-check-circle me-1"></i>活跃
+                    </span>
+                {% else %}
+                    <span class="badge bg-secondary rounded-pill px-3 py-2">
+                        <i class="fas fa-pause-circle me-1"></i>暂停
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 卡片内容 -->
+        <div class="card-body" style="color: #e0e0e0;">
+            <!-- 描述 -->
+            {% if questionnaire.description %}
+                <p class="mb-3" style="color: #a0aec0;">
+                    <i class="fas fa-info-circle me-2 text-primary"></i>
+                    {{ questionnaire.description }}
+                </p>
+            {% endif %}
+
+            <!-- 折叠按钮 -->
+            <button class="btn btn-link text-decoration-none p-0 mb-3" type="button" data-bs-toggle="collapse" data-bs-target="#expectationQuestionsCollapse" aria-expanded="false" aria-controls="expectationQuestionsCollapse">
+                <i class="fas fa-chevron-down me-2"></i>
+                <span style="color: #f5576c;">展开期望问卷</span>
+                <span class="badge bg-info ms-2">{{ questions|length }} 个问题</span>
+            </button>
+
+            <!-- 问题展示（可折叠） -->
+            <div class="collapse" id="expectationQuestionsCollapse">
+                {% if questions %}
+                    <div class="table-responsive">
+                        <table class="table table-hover" style="color: #e0e0e0;">
+                            <thead style="background-color: #1a202c;">
+                                <tr>
+                                    <th style="width: 60px;">#</th>
+                                    <th>问题内容</th>
+                                    <th style="width: 120px;">类型</th>
+                                    <th style="width: 80px;">必填</th>
+                                    <th style="width: 100px;">状态</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in questions %}
+                                    <tr>
+                                        <td>{{ item.order_index }}</td>
+                                        <td>
+                                            <div>
+                                                <strong>{{ item.prompt }}</strong>
+                                                {% if item.prompt_en %}
+                                                    <br><small style="color: #a0aec0;">{{ item.prompt_en }}</small>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            {% if item.question_type == 'short_text' %}
+                                                <span class="badge bg-secondary">文本</span>
+                                            {% elif item.question_type == 'single_choice' %}
+                                                <span class="badge bg-primary">单选</span>
+                                            {% elif item.question_type == 'multi_choice' %}
+                                                <span class="badge bg-info">多选</span>
+                                            {% elif item.question_type == 'range' %}
+                                                <span class="badge bg-warning">范围</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if item.is_required %}
+                                                <span class="badge bg-danger">必填</span>
+                                            {% else %}
+                                                <span class="badge bg-secondary">选填</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if item.is_active %}
+                                                <span class="badge bg-success">启用</span>
+                                            {% else %}
+                                                <span class="badge bg-secondary">禁用</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="alert alert-info text-center">
+                        <i class="fas fa-info-circle me-2"></i>
+                        期望问卷中还没有添加问题
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 卡片底部操作 -->
+        <div class="card-footer border-top" style="background-color: #1a202c; border-color: #4a5568 !important;">
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="small" style="color: #a0aec0;">
+                    <i class="fas fa-sync-alt me-1"></i>
+                    最后更新: {{ questionnaire.updated_at|date:"Y-m-d H:i" }}
+                </div>
+                {% if section %}
+                    <a href="{% url 'pages:manage_expectation_questions' section_id=section.id %}" class="btn btn-sm btn-outline-primary">
+                        <i class="fas fa-edit me-1"></i>管理问题
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* 折叠按钮旋转效果 */
+.btn[data-bs-toggle="collapse"] .fa-chevron-down {
+    transition: transform 0.3s ease;
+}
+
+.btn[data-bs-toggle="collapse"][aria-expanded="true"] .fa-chevron-down {
+    transform: rotate(180deg);
+}
+
+/* 折叠按钮悬停效果 */
+.btn-link:hover {
+    color: #f5576c !important;
+}
+</style>
+

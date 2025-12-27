@@ -1,0 +1,61 @@
+<td>{{ row.order_index }}</td>
+<td>
+    <div class="fw-bold">{{ row.prompt }}</div>
+    {% if row.prompt_en %}
+        <small style="color: #a0aec0;">{{ row.prompt_en }}</small>
+    {% endif %}
+    {% if row.placeholder %}
+        <br><small style="color: #718096;">提示: {{ row.placeholder }}</small>
+    {% endif %}
+</td>
+<td>
+    <span class="badge 
+        {% if row.question_type == 'short_text' %}bg-info
+        {% elif row.question_type == 'single_choice' %}bg-primary
+        {% elif row.question_type == 'multi_choice' %}bg-success
+        {% elif row.question_type == 'range' %}bg-warning
+        {% else %}bg-secondary
+        {% endif %}">
+        {% if row.question_type == 'short_text' %}简短文本
+        {% elif row.question_type == 'single_choice' %}单选题
+        {% elif row.question_type == 'multi_choice' %}多选题
+        {% elif row.question_type == 'range' %}范围
+        {% else %}{{ row.question_type }}
+        {% endif %}
+    </span>
+</td>
+<td>
+    {% if row.is_required %}
+        <span class="badge bg-danger">必填</span>
+    {% else %}
+        <span class="badge bg-secondary">选填</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.question_type in 'single_choice,multi_choice' %}
+        <span class="badge bg-info">
+            {{ row.options_count|default:0 }}项
+        </span>
+    {% else %}
+        <span class="text-muted">-</span>
+    {% endif %}
+</td>
+<td>
+    {% if row.is_active %}
+        <span class="badge bg-success">启用</span>
+    {% else %}
+        <span class="badge bg-secondary">禁用</span>
+    {% endif %}
+</td>
+<td>
+    <div class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-outline-primary" onclick="editReference('{{ row.reference_id }}')">
+            <i class="fas fa-edit"></i>
+        </button>
+        <button type="button" class="btn btn-outline-danger" onclick="deleteReference('{{ row.reference_id }}')">
+            <i class="fas fa-trash"></i>
+        </button>
+    </div>
+</td>
+
+

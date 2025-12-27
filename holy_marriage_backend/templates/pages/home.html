@@ -86,6 +86,45 @@
                 </div>
             </div>
         {% endif %}
+        
+        <!-- 期望问卷部分 -->
+        {% if has_expectation_questionnaire %}
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="d-flex align-items-center mb-3">
+                        <h4 class="mb-0" style="color: #e0e0e0;">期望问卷</h4>
+                        {% if expectation_section %}
+                            <a href="{% url 'pages:manage_expectation_questions' section_id=expectation_section.id %}" class="btn btn-sm btn-primary ms-3">
+                                <i class="fas fa-edit me-1"></i>编辑期望问卷
+                            </a>
+                        {% endif %}
+                    </div>
+                    {% if expectation_section %}
+                        {% include 'components/expectation_questionnaire_card.html' with questionnaire=expectation_questionnaire section=expectation_section questions=expectation_questions %}
+                    {% else %}
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            期望问卷章节不存在，请运行初始化脚本
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        {% else %}
+            <!-- 期望问卷空状态 -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm"
+                         style="background-color: #2d3748;
+                                border: 1px solid #4a5568">
+                        <div class="card-body text-center py-5">
+                            <i class="fas fa-heart fa-4x mb-3" style="color: #718096;"></i>
+                            <h5 style="color: #cbd5e0;">期望问卷未初始化</h5>
+                            <p style="color: #a0aec0;">请运行初始化脚本创建期望问卷</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
     </div>
     <style>
       /* 图标盒子样式 */

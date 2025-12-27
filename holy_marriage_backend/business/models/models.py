@@ -299,6 +299,42 @@ class ClientQuestionnaireStatus(models.Model):
     def __str__(self):
         return f"{self.client} - {self.questionnaire} ({self.get_status_display()})"
 
+
+class ExpectationQuestionReference(models.Model):
+    """期望问卷问题引用模型 - 存储期望问卷对注册问卷问题的引用"""
+    id = models.UUIDField(primary_key=True)
+    expectation_section = models.ForeignKey(
+        QuestionnaireSections,
+        on_delete=models.CASCADE,
+        related_name='expectation_references',
+        verbose_name='期望问卷章节',
+        db_column='expectation_section_id'
+    )
+    referenced_question = models.ForeignKey(
+        Questions,
+        on_delete=models.CASCADE,
+        related_name='expectation_references',
+        verbose_name='引用的原问题',
+        db_column='referenced_question_id'
+    )
+    order_index = models.IntegerField(verbose_name='顺序索引')
+    created_at = models.DateTimeField(verbose_name='创建时间')
+    updated_at = models.DateTimeField(verbose_name='更新时间')
+
+    class Meta:
+        managed = False
+        db_table = 'expectation_question_references'
+        unique_together = (('expectation_section', 'order_index'),)
+        ordering = ['order_index']
+        indexes = [
+            models.Index(fields=['expectation_section', 'order_index']),
+            models.Index(fields=['referenced_question']),
+        ]
+
+    def __str__(self):
+        return f"期望问卷引用: {self.referenced_question.prompt[:50]}... (顺序: {self.order_index})"
+
+
 class Notes(models.Model):
     id = models.UUIDField(primary_key=True)
     user = models.ForeignKey('users.User', models.DO_NOTHING)

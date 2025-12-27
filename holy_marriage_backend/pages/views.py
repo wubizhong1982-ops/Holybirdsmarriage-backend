@@ -25,7 +25,8 @@ from .serializers import (
 
 # 导入问卷相关模型
 from holy_marriage_backend.business.models import (
-    Questionnaires, QuestionnaireSections, Questions, Clients, UserClients
+    Questionnaires, QuestionnaireSections, Questions, Clients, UserClients,
+    ExpectationQuestionReference
 )
 from holy_marriage_backend.business.models.models import ClientProfiles
 
@@ -38,8 +39,10 @@ class HomeView(LoginRequiredMixin, TemplateView):
         """获取问卷数据和客户端数据"""
         context = super().get_context_data(**kwargs)
         
-        # 获取活跃的问卷（可以根据需要调整查询）
-        questionnaires = Questionnaires.objects.filter(is_active=True).order_by('-updated_at')[:1]
+        # 获取所有活跃的注册问卷（排除期望问卷）
+        questionnaires = Questionnaires.objects.filter(
+            is_active=True
+        ).exclude(name='expectation_questionnaire').order_by('-updated_at')
         
         questionnaire_data = []
         for questionnaire in questionnaires:
@@ -56,6 +59,86 @@ class HomeView(LoginRequiredMixin, TemplateView):
         
         context['questionnaire_data'] = questionnaire_data
         context['has_questionnaires'] = len(questionnaire_data) > 0
+        
+        # 获取期望问卷
+        expectation_questionnaire = None
+        expectation_section = None
+        expectation_questions = []
+        
+        try:
+            # 通过固定名称获取期望问卷
+            expectation_questionnaire = Questionnaires.objects.filter(
+                name='expectation_questionnaire',
+                is_active=True
+            ).first()
+            
+            if expectation_questionnaire:
+                # 获取期望问卷的章节（只有一个）
+                expectation_section = QuestionnaireSections.objects.filter(
+                    questionnaire_id=expectation_questionnaire.id,
+                    is_active=True
+                ).first()
+                
+                if expectation_section:
+                    # 获取期望问卷的问题引用
+                    references = ExpectationQuestionReference.objects.filter(
+                        expectation_section_id=expectation_section.id
+                    ).select_related('referenced_question').order_by('order_index')
+                    
+                    # 批量获取英文字段（如果存在）
+                    question_ids = [ref.referenced_question_id for ref in references if ref.referenced_question_id]
+                    english_data = {}
+                    
+                    if question_ids:
+                        try:
+                            from django.db import connection
+                            with connection.cursor() as cursor:
+                                placeholders = ','.join(['%s'] * len(question_ids))
+                                cursor.execute(f"""
+                                    SELECT id, prompt_en, placeholder_en 
+                                    FROM questions 
+                                    WHERE id IN ({placeholders})
+                                """, question_ids)
+                                for row in cursor.fetchall():
+                                    english_data[row[0]] = {
+                                        'prompt_en': row[1] or '',
+                                        'placeholder_en': row[2] or ''
+                                    }
+                        except Exception:
+                            # 如果字段不存在，使用空值
+                            pass
+                    
+                    # 构建问题列表（包含引用的原问题信息）
+                    for ref in references:
+                        if ref.referenced_question:
+                            question = ref.referenced_question
+                            q_id = question.id
+                            en_data = english_data.get(q_id, {'prompt_en': '', 'placeholder_en': ''})
+                            
+                            expectation_questions.append({
+                                'reference_id': str(ref.id),
+                                'order_index': ref.order_index,
+                                'question': question,
+                                'question_id': str(question.id),
+                                'prompt': question.prompt,
+                                'prompt_en': en_data['prompt_en'],
+                                'question_type': question.question_type,
+                                'is_required': question.is_required,
+                                'placeholder': getattr(question, 'placeholder', None),
+                                'placeholder_en': en_data['placeholder_en'],
+                                'config': question.config,
+                                'is_active': question.is_active,
+                            })
+        except Exception as e:
+            # 如果期望问卷不存在或查询出错，不影响主流程
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f'获取期望问卷失败: {e}')
+        
+        context['expectation_questionnaire'] = expectation_questionnaire
+        context['expectation_section'] = expectation_section
+        context['expectation_questions'] = expectation_questions
+        context['has_expectation_questionnaire'] = expectation_questionnaire is not None
         
         # 获取筛选参数
         membership_level = self.request.GET.get('membership_level')
@@ -1506,4 +1589,457 @@ class GetFilteredClientsAPIView(LoginRequiredMixin, View):
             return JsonResponse({'error': '无效的JSON数据'}, status=400)
         except Exception as e:
             return JsonResponse({'error': f'获取客户列表时发生错误: {str(e)}'}, status=500)
+
+
+class ExpectationQuestionsManagementView(LoginRequiredMixin, TemplateView):
+    """期望问卷问题管理页面视图"""
+    template_name = "pages/expectation_questions_management.html"
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        
+        # 获取section ID
+        section_id = self.kwargs.get('section_id')
+        
+        try:
+            # 获取section（期望问卷的章节）
+            section = QuestionnaireSections.objects.get(id=section_id)
+            context['section'] = section
+            
+            # 获取期望问卷的问题引用列表
+            references = ExpectationQuestionReference.objects.filter(
+                expectation_section_id=section_id
+            ).select_related('referenced_question').order_by('order_index')
+            
+            # 构建问题列表（包含引用的原问题信息）
+            questions_list = []
+            for ref in references:
+                if ref.referenced_question:
+                    question = ref.referenced_question
+                    # 获取选项数量
+                    options_count = 0
+                    if question.config and isinstance(question.config, dict):
+                        if question.question_type in ['single_choice', 'multi_choice']:
+                            options = question.config.get('options', [])
+                            options_count = len(options) if isinstance(options, list) else 0
+                    
+                    questions_list.append({
+                        'id': str(ref.id),  # 引用ID
+                        'reference_id': str(ref.id),
+                        'question_id': str(question.id),  # 原问题ID
+                        'order_index': ref.order_index,
+                        'prompt': question.prompt,
+                        'prompt_en': getattr(question, 'prompt_en', ''),
+                        'question_type': question.question_type,
+                        'is_required': question.is_required,
+                        'placeholder': getattr(question, 'placeholder', None),
+                        'placeholder_en': getattr(question, 'placeholder_en', None),
+                        'config': question.config,
+                        'is_active': question.is_active,
+                        'options_count': options_count,
+                        'data_attrs': f'data-reference-id="{ref.id}" data-question-id="{question.id}"',
+                    })
+            
+            context['questions'] = questions_list
+            
+            # 配置表格列
+            context['columns'] = [
+                {'label': '#', 'width': '50px'},
+                {'label': '问题内容'},
+                {'label': '类型', 'width': '120px'},
+                {'label': '必填', 'width': '80px'},
+                {'label': '选项数', 'width': '100px'},
+                {'label': '状态', 'width': '80px'},
+                {'label': '操作', 'width': '120px'},
+            ]
+            
+        except QuestionnaireSections.DoesNotExist:
+            context['section'] = None
+            context['questions'] = []
+            context['columns'] = [
+                {'label': '#', 'width': '50px'},
+                {'label': '问题内容'},
+                {'label': '类型', 'width': '120px'},
+                {'label': '必填', 'width': '80px'},
+                {'label': '选项数', 'width': '100px'},
+                {'label': '状态', 'width': '80px'},
+                {'label': '操作', 'width': '120px'},
+            ]
+        
+        return context
+
+
+class ExpectationQuestionAPIView(LoginRequiredMixin, View):
+    """期望问卷问题管理 API 视图 - 支持 GET, POST, PUT, DELETE"""
+    
+    def get(self, request, reference_id=None):
+        """获取期望问卷问题引用列表或单个引用"""
+        try:
+            if reference_id:
+                # 获取单个引用
+                ref = ExpectationQuestionReference.objects.select_related(
+                    'referenced_question'
+                ).get(id=reference_id)
+                
+                question = ref.referenced_question
+                if not question:
+                    return JsonResponse({'error': '引用的原问题不存在'}, status=404)
+                
+                # 获取英文字段（使用 raw SQL）
+                prompt_en = ''
+                placeholder_en = ''
+                try:
+                    from django.db import connection
+                    with connection.cursor() as cursor:
+                        cursor.execute("""
+                            SELECT prompt_en, placeholder_en 
+                            FROM questions 
+                            WHERE id = %s
+                        """, [question.id])
+                        row = cursor.fetchone()
+                        if row:
+                            prompt_en = row[0] or ''
+                            placeholder_en = row[1] or ''
+                except Exception:
+                    pass
+                
+                return JsonResponse({
+                    'reference_id': str(ref.id),
+                    'question_id': str(question.id),
+                    'expectation_section': str(ref.expectation_section_id),
+                    'order_index': ref.order_index,
+                    'prompt': question.prompt,
+                    'prompt_en': prompt_en,
+                    'question_type': question.question_type,
+                    'is_required': question.is_required,
+                    'placeholder': getattr(question, 'placeholder', None),
+                    'placeholder_en': placeholder_en,
+                    'config': question.config,
+                    'is_active': question.is_active,
+                })
+            else:
+                # 获取引用列表（按section过滤）
+                section_id = request.GET.get('section_id')
+                if not section_id:
+                    return JsonResponse({'error': '缺少section_id参数'}, status=400)
+                
+                references = ExpectationQuestionReference.objects.filter(
+                    expectation_section_id=section_id
+                ).select_related('referenced_question').order_by('order_index')
+                
+                references_data = []
+                question_ids = [ref.referenced_question_id for ref in references if ref.referenced_question_id]
+                english_data = {}
+                
+                # 批量获取英文字段
+                if question_ids:
+                    try:
+                        from django.db import connection
+                        with connection.cursor() as cursor:
+                            placeholders = ','.join(['%s'] * len(question_ids))
+                            cursor.execute(f"""
+                                SELECT id, prompt_en, placeholder_en 
+                                FROM questions 
+                                WHERE id IN ({placeholders})
+                            """, question_ids)
+                            for row in cursor.fetchall():
+                                english_data[row[0]] = {
+                                    'prompt_en': row[1] or '',
+                                    'placeholder_en': row[2] or ''
+                                }
+                    except Exception:
+                        pass
+                
+                for ref in references:
+                    if ref.referenced_question:
+                        question = ref.referenced_question
+                        q_id = question.id
+                        en_data = english_data.get(q_id, {'prompt_en': '', 'placeholder_en': ''})
+                        
+                        references_data.append({
+                            'reference_id': str(ref.id),
+                            'question_id': str(question.id),
+                            'expectation_section': str(ref.expectation_section_id),
+                            'order_index': ref.order_index,
+                            'prompt': question.prompt,
+                            'prompt_en': en_data['prompt_en'],
+                            'question_type': question.question_type,
+                            'is_required': question.is_required,
+                            'placeholder': getattr(question, 'placeholder', None),
+                            'placeholder_en': en_data['placeholder_en'],
+                            'config': question.config,
+                            'is_active': question.is_active,
+                        })
+                
+                return JsonResponse(references_data, safe=False)
+        except ExpectationQuestionReference.DoesNotExist:
+            return JsonResponse({'error': '引用不存在'}, status=404)
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+    
+    def post(self, request):
+        """创建新的问题引用（选择原问题）"""
+        try:
+            data = json.loads(request.body)
+            
+            # 验证必需字段
+            required_fields = ['expectation_section', 'referenced_question_id', 'order_index']
+            for field in required_fields:
+                if field not in data:
+                    return JsonResponse({'error': f'缺少必需字段: {field}'}, status=400)
+            
+            # 验证引用的原问题是否存在
+            try:
+                referenced_question = Questions.objects.get(id=data['referenced_question_id'])
+            except Questions.DoesNotExist:
+                return JsonResponse({'error': '引用的原问题不存在'}, status=404)
+            
+            # 验证section是否存在
+            try:
+                section = QuestionnaireSections.objects.get(id=data['expectation_section'])
+            except QuestionnaireSections.DoesNotExist:
+                return JsonResponse({'error': '期望问卷章节不存在'}, status=404)
+            
+            # 检查order_index是否已存在
+            existing_ref = ExpectationQuestionReference.objects.filter(
+                expectation_section_id=data['expectation_section'],
+                order_index=data['order_index']
+            ).first()
+            
+            if existing_ref:
+                return JsonResponse({'error': f'顺序索引 {data["order_index"]} 已被占用'}, status=400)
+            
+            # 检查是否已经引用了这个问题
+            duplicate_ref = ExpectationQuestionReference.objects.filter(
+                expectation_section_id=data['expectation_section'],
+                referenced_question_id=data['referenced_question_id']
+            ).first()
+            
+            if duplicate_ref:
+                return JsonResponse({'error': '该问题已被引用'}, status=400)
+            
+            # 创建引用
+            from django.db import connection
+            import uuid as uuid_module
+            
+            reference_id = uuid_module.uuid4()
+            
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    INSERT INTO expectation_question_references 
+                    (id, expectation_section_id, referenced_question_id, order_index, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                """, [
+                    reference_id,
+                    data['expectation_section'],
+                    data['referenced_question_id'],
+                    data['order_index'],
+                    datetime.now(),
+                    datetime.now()
+                ])
+            
+            ref = ExpectationQuestionReference.objects.get(id=reference_id)
+            
+            return JsonResponse({
+                'reference_id': str(ref.id),
+                'message': '问题引用创建成功'
+            }, status=201)
+            
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=400)
+    
+    def put(self, request, reference_id):
+        """更新问题引用（更换引用的原问题或调整顺序）"""
+        try:
+            data = json.loads(request.body)
+            
+            # 获取引用
+            try:
+                ref = ExpectationQuestionReference.objects.get(id=reference_id)
+            except ExpectationQuestionReference.DoesNotExist:
+                return JsonResponse({'error': '引用不存在'}, status=404)
+            
+            # 更新引用的原问题
+            if 'referenced_question_id' in data:
+                # 验证新的原问题是否存在
+                try:
+                    new_question = Questions.objects.get(id=data['referenced_question_id'])
+                except Questions.DoesNotExist:
+                    return JsonResponse({'error': '引用的原问题不存在'}, status=404)
+                
+                # 检查是否已经引用了这个问题（排除当前引用）
+                duplicate_ref = ExpectationQuestionReference.objects.filter(
+                    expectation_section_id=ref.expectation_section_id,
+                    referenced_question_id=data['referenced_question_id']
+                ).exclude(id=reference_id).first()
+                
+                if duplicate_ref:
+                    return JsonResponse({'error': '该问题已被引用'}, status=400)
+                
+                ref.referenced_question_id = data['referenced_question_id']
+            
+            # 更新顺序
+            if 'order_index' in data:
+                new_order = data['order_index']
+                # 检查新顺序是否被占用（排除当前引用）
+                existing_ref = ExpectationQuestionReference.objects.filter(
+                    expectation_section_id=ref.expectation_section_id,
+                    order_index=new_order
+                ).exclude(id=reference_id).first()
+                
+                if existing_ref:
+                    return JsonResponse({'error': f'顺序索引 {new_order} 已被占用'}, status=400)
+                
+                ref.order_index = new_order
+            
+            # 保存更新
+            from django.db import connection
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    UPDATE expectation_question_references 
+                    SET referenced_question_id = %s, order_index = %s, updated_at = %s
+                    WHERE id = %s
+                """, [
+                    ref.referenced_question_id,
+                    ref.order_index,
+                    datetime.now(),
+                    reference_id
+                ])
+            
+            return JsonResponse({
+                'reference_id': str(reference_id),
+                'message': '问题引用更新成功'
+            })
+            
+        except ExpectationQuestionReference.DoesNotExist:
+            return JsonResponse({'error': '引用不存在'}, status=404)
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=400)
+    
+    def delete(self, request, reference_id):
+        """删除问题引用"""
+        try:
+            ref = ExpectationQuestionReference.objects.get(id=reference_id)
+            
+            from django.db import connection
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    DELETE FROM expectation_question_references 
+                    WHERE id = %s
+                """, [reference_id])
+            
+            return JsonResponse({'message': '问题引用删除成功'})
+            
+        except ExpectationQuestionReference.DoesNotExist:
+            return JsonResponse({'error': '引用不存在'}, status=404)
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+
+
+class AvailableQuestionsAPIView(LoginRequiredMixin, View):
+    """获取可用于期望问卷的问题列表（所有注册问卷的问题）"""
+    
+    def get(self, request):
+        """获取所有注册问卷中的问题，按问卷和章节分组"""
+        try:
+            # 获取所有注册问卷（排除期望问卷）
+            registration_questionnaires = Questionnaires.objects.filter(
+                is_active=True
+            ).exclude(name='expectation_questionnaire')
+            
+            # 获取期望问卷的section ID（用于排除已引用的问题）
+            expectation_section_id = request.GET.get('expectation_section_id')
+            referenced_question_ids = set()
+            
+            if expectation_section_id:
+                references = ExpectationQuestionReference.objects.filter(
+                    expectation_section_id=expectation_section_id
+                ).values_list('referenced_question_id', flat=True)
+                # 转换为字符串集合以便比较
+                referenced_question_ids = {str(q_id) for q_id in references}
+            
+            # 构建问题列表，按问卷和章节分组
+            questions_by_questionnaire = []
+            
+            for questionnaire in registration_questionnaires:
+                # 获取问卷的章节
+                sections = QuestionnaireSections.objects.filter(
+                    questionnaire_id=questionnaire.id,
+                    is_active=True
+                ).order_by('order_index')
+                
+                questionnaire_data = {
+                    'questionnaire_id': str(questionnaire.id),
+                    'questionnaire_name': questionnaire.cn_name or questionnaire.name,
+                    'sections': []
+                }
+                
+                for section in sections:
+                    # 获取章节下的所有问题
+                    questions = Questions.objects.filter(
+                        section_id=section.id,
+                        is_active=True
+                    ).order_by('order_index')
+                    
+                    section_questions = []
+                    question_ids_list = [q.id for q in questions]
+                    english_data_dict = {}
+                    
+                    # 批量获取英文字段
+                    if question_ids_list:
+                        try:
+                            from django.db import connection
+                            with connection.cursor() as cursor:
+                                placeholders = ','.join(['%s'] * len(question_ids_list))
+                                cursor.execute(f"""
+                                    SELECT id, prompt_en, placeholder_en 
+                                    FROM questions 
+                                    WHERE id IN ({placeholders})
+                                """, question_ids_list)
+                                for row in cursor.fetchall():
+                                    english_data_dict[row[0]] = {
+                                        'prompt_en': row[1] or '',
+                                        'placeholder_en': row[2] or ''
+                                    }
+                        except Exception:
+                            pass
+                    
+                    for question in questions:
+                        # 如果提供了expectation_section_id，标记是否已引用
+                        is_referenced = str(question.id) in referenced_question_ids if expectation_section_id else False
+                        
+                        q_id = question.id
+                        en_data = english_data_dict.get(q_id, {'prompt_en': '', 'placeholder_en': ''})
+                        
+                        section_questions.append({
+                            'id': str(question.id),
+                            'order_index': question.order_index,
+                            'prompt': question.prompt,
+                            'prompt_en': en_data['prompt_en'],
+                            'question_type': question.question_type,
+                            'is_required': question.is_required,
+                            'placeholder': getattr(question, 'placeholder', None),
+                            'placeholder_en': en_data['placeholder_en'],
+                            'config': question.config,
+                            'is_referenced': is_referenced,
+                        })
+                    
+                    if section_questions:
+                        questionnaire_data['sections'].append({
+                            'section_id': str(section.id),
+                            'section_name': section.cn_name or section.name,
+                            'section_key': section.key,
+                            'questions': section_questions
+                        })
+                
+                if questionnaire_data['sections']:
+                    questions_by_questionnaire.append(questionnaire_data)
+            
+            return JsonResponse({
+                'success': True,
+                'questionnaires': questions_by_questionnaire
+            })
+            
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
 
