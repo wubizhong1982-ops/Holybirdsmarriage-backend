@@ -121,32 +121,47 @@ SECURE_CONTENT_TYPE_NOSNIFF = env.bool(
 INSTALLED_APPS += ["storages"]
 
 # Cloudflare R2 Storage Configuration
-STORAGES = {
-    "default": {
-        "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
-        "OPTIONS": {
-            "bucket_name": env("R2_BUCKET_NAME"),
-            "region_name": "auto",
-            "endpoint_url": env("R2_ENDPOINT_URL"),
-            "access_key": env("R2_ACCESS_KEY_ID"),
-            "secret_key": env("R2_SECRET_ACCESS_KEY"),
-            "file_overwrite": False,
-            "default_acl": "public-read",  # 设置为公共读取
-            "querystring_auth": False,  # 不使用预签名URL
-            "custom_domain": "pub-e1332821f7ab4f77a298e9bc9e7e63e7.r2.dev",
-            "use_ssl": True,
+# 只有当 R2_BUCKET_NAME 环境变量存在时才使用 R2 存储
+if env("R2_BUCKET_NAME", default=None):
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
+            "OPTIONS": {
+                "bucket_name": env("R2_BUCKET_NAME"),
+                "region_name": "auto",
+                "endpoint_url": env("R2_ENDPOINT_URL"),
+                "access_key": env("R2_ACCESS_KEY_ID"),
+                "secret_key": env("R2_SECRET_ACCESS_KEY"),
+                "file_overwrite": False,
+                "default_acl": "public-read",  # 设置为公共读取
+                "querystring_auth": False,  # 不使用预签名URL
+                "custom_domain": "pub-e1332821f7ab4f77a298e9bc9e7e63e7.r2.dev",
+                "use_ssl": True,
+            },
         },
-    },
-    "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
-    },
-}
-
-# 媒体文件URL配置
-MEDIA_URL = env("R2_PUBLIC_URL", default="https://pub-e1332821f7ab4f77a298e9bc9e7e63e7.r2.dev/")
-
-# 媒体文件根目录配置（使用R2时不需要本地目录）
-MEDIA_ROOT = None
+        "staticfiles": {
+            "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        },
+    }
+    
+    # 媒体文件URL配置
+    MEDIA_URL = env("R2_PUBLIC_URL", default="https://pub-e1332821f7ab4f77a298e9bc9e7e63e7.r2.dev/")
+    
+    # 媒体文件根目录配置（使用R2时不需要本地目录）
+    MEDIA_ROOT = None
+else:
+    # 如果没有配置 R2，使用默认的文件系统存储
+    STORAGES = {
+        "default": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+        },
+        "staticfiles": {
+            "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        },
+    }
+    
+    # 使用默认的媒体文件配置（从 base.py 继承）
+    # MEDIA_ROOT 和 MEDIA_URL 已经在 base.py 中定义，这里不需要重新设置
 
 # Wagtail图片存储配置
 # ------------------------------------------------------------------------------
