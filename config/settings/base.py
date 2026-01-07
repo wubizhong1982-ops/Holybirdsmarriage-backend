@@ -260,7 +260,8 @@ EMAIL_BACKEND = env(
     default="django.core.mail.backends.smtp.EmailBackend",
 )
 # https://docs.djangoproject.com/en/dev/ref/settings/#email-timeout
-EMAIL_TIMEOUT = 5
+# 增加超时时间以应对网络延迟（特别是生产环境如 Render.com）
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=30)
 
 # ADMIN
 # ------------------------------------------------------------------------------
