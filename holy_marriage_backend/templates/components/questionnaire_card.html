@@ -100,6 +100,38 @@
                             </div>
                             </a>
                         </div>
+                        {% if section.key == 'marriage_view' and expectation_section %}
+                            <!-- 期望条件按钮 -->
+                            <div class="col-6 col-lg-3">
+                                <a href="{% url 'pages:manage_expectation_questions' section_id=expectation_section.id %}" class="text-decoration-none" style="display: block;">
+                                    <div class="section-card h-100 p-2 rounded position-relative" style="background-color: #1a202c; border: 1px solid #4a5568; cursor: pointer;">
+                                        <!-- 期望条件图标 -->
+                                        <div class="text-center mb-1">
+                                            <i class="fas fa-heart fa-lg text-pink"></i>
+                                        </div>
+                                        <!-- 期望条件名称 -->
+                                        <h6 class="mb-0 text-center" style="color: #e0e0e0; font-size: 0.85rem; font-weight: 600;">
+                                            期望条件
+                                        </h6>
+                                        <p class="text-center mb-1" style="color: #a0a0a0; font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                            Expectation Conditions
+                                        </p>
+                                        <!-- 状态指示器 -->
+                                        <div class="text-center">
+                                            {% if expectation_section.is_active %}
+                                                <span class="badge bg-success" style="font-size: 0.65rem; padding: 0.2rem 0.4rem;">
+                                                    <i class="fas fa-check"></i>
+                                                </span>
+                                            {% else %}
+                                                <span class="badge bg-secondary" style="font-size: 0.65rem; padding: 0.2rem 0.4rem;">
+                                                    <i class="fas fa-ban"></i>
+                                                </span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </a>
+                            </div>
+                        {% endif %}
                     {% empty %}
                         <div class="col-12">
                             <div class="alert alert-info text-center">
