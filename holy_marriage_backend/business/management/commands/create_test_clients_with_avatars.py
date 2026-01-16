@@ -52,7 +52,8 @@ class Command(BaseCommand):
         # 三个在加拿大，两个在中国
         test_clients = [
             {
-                'username': 'test_client_1',
+                'first_name': 'Test',
+                'last_name': 'Client1',
                 'email': 'test1@example.com',
                 'phone': '13800000001',
                 'profile': {
@@ -65,7 +66,8 @@ class Command(BaseCommand):
                 }
             },
             {
-                'username': 'test_client_2',
+                'first_name': 'Test',
+                'last_name': 'Client2',
                 'email': 'test2@example.com',
                 'phone': '13800000002',
                 'profile': {
@@ -78,7 +80,8 @@ class Command(BaseCommand):
                 }
             },
             {
-                'username': 'test_client_3',
+                'first_name': 'Test',
+                'last_name': 'Client3',
                 'email': 'test3@example.com',
                 'phone': '13800000003',
                 'profile': {
@@ -91,7 +94,8 @@ class Command(BaseCommand):
                 }
             },
             {
-                'username': 'test_client_4',
+                'first_name': 'Test',
+                'last_name': 'Client4',
                 'email': 'test4@example.com',
                 'phone': '13800000004',
                 'profile': {
@@ -104,7 +108,8 @@ class Command(BaseCommand):
                 }
             },
             {
-                'username': 'test_client_5',
+                'first_name': 'Test',
+                'last_name': 'Client5',
                 'email': 'test5@example.com',
                 'phone': '13800000005',
                 'profile': {
@@ -128,13 +133,13 @@ class Command(BaseCommand):
                 client_id = uuid.uuid4()
                 # 生成简单的密码哈希（实际应用中应该使用更安全的方法）
                 password_hash = hashlib.sha256(
-                    f"{client_data['username']}_password".encode()
+                    f"{client_data.get('first_name', '')}_{client_data.get('last_name', '')}_password".encode()
                 ).hexdigest()
                 
                 # 检查是否已存在
                 cursor.execute(
-                    "SELECT id FROM clients WHERE username = %s OR email = %s",
-                    [client_data['username'], client_data['email']]
+                    "SELECT id FROM clients WHERE email = %s",
+                    [client_data['email']]
                 )
                 existing_client = cursor.fetchone()
                 if existing_client:
@@ -166,9 +171,10 @@ class Command(BaseCommand):
                             existing_client_id,
                         ])
                         profile_count += 1
+                        client_name = f"{client_data.get('first_name', '')} {client_data.get('last_name', '')}".strip() or client_data.get('email', 'Unknown')
                         self.stdout.write(
                             self.style.SUCCESS(
-                                f'✅ 更新已存在的 ClientProfile: {client_data["username"]}'
+                                f'✅ 更新已存在的 ClientProfile: {client_name}'
                             )
                         )
                         self.stdout.write(
@@ -194,9 +200,10 @@ class Command(BaseCommand):
                             now,
                         ])
                         profile_count += 1
+                        client_name = f"{client_data.get('first_name', '')} {client_data.get('last_name', '')}".strip() or client_data.get('email', 'Unknown')
                         self.stdout.write(
                             self.style.SUCCESS(
-                                f'✅ 为已存在的 Client 创建 ClientProfile: {client_data["username"]}'
+                                f'✅ 为已存在的 Client 创建 ClientProfile: {client_name}'
                             )
                         )
                         self.stdout.write(
@@ -207,14 +214,15 @@ class Command(BaseCommand):
                 # 插入 Client
                 cursor.execute("""
                     INSERT INTO clients (
-                        id, username, password_hash, phone, email, 
+                        id, first_name, last_name, password_hash, phone, email, 
                         is_verified, avatar_id, created_at, updated_at
                     ) VALUES (
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                     )
                 """, [
                     client_id,
-                    client_data['username'],
+                    client_data.get('first_name'),
+                    client_data.get('last_name'),
                     password_hash,
                     client_data['phone'],
                     client_data['email'],
@@ -246,9 +254,10 @@ class Command(BaseCommand):
                 
                 created_count += 1
                 profile_count += 1
+                client_name = f"{client_data.get('first_name', '')} {client_data.get('last_name', '')}".strip() or client_data.get('email', 'Unknown')
                 self.stdout.write(
                     self.style.SUCCESS(
-                        f'✅ 创建 Client: {client_data["username"]} (ID: {client_id})'
+                        f'✅ 创建 Client: {client_name} (ID: {client_id})'
                     )
                 )
                 self.stdout.write(

@@ -33,7 +33,8 @@ MEMBERSHIP_LEVEL_CHOICES = [
 
 class Clients(models.Model):
     id = models.UUIDField(primary_key=True)
-    username = models.TextField(unique=True, blank=True, null=True)
+    first_name = models.TextField(blank=True, null=True, verbose_name='名')
+    last_name = models.TextField(blank=True, null=True, verbose_name='姓')
     password_hash = models.TextField()
     phone = models.TextField(blank=True, null=True)
     email = models.TextField(unique=True, blank=True, null=True)
@@ -46,6 +47,15 @@ class Clients(models.Model):
         related_name='client_avatars',
         verbose_name='头像',
         db_column='avatar_id'
+    )
+    full_body_photo = models.ForeignKey(
+        CustomImage,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='client_full_body_photos',
+        verbose_name='远景照片',
+        db_column='full_body_photo_id'
     )
     membership_level = models.IntegerField(
         choices=MEMBERSHIP_LEVEL_CHOICES,
@@ -63,7 +73,14 @@ class Clients(models.Model):
         db_table = 'clients'
 
     def __str__(self):
-        return f"{self.username or self.email or self.id}"
+        name = self.get_full_name()
+        return name or self.email or str(self.id)
+    
+    def get_full_name(self):
+        """获取客户全名"""
+        if self.first_name or self.last_name:
+            return f"{self.first_name or ''} {self.last_name or ''}".strip()
+        return None
 
     def get_client_images(self):
         """
@@ -333,6 +350,78 @@ class ExpectationQuestionReference(models.Model):
 
     def __str__(self):
         return f"期望问卷引用: {self.referenced_question.prompt[:50]}... (顺序: {self.order_index})"
+
+
+class ClientToken(models.Model):
+    """客户Token模型 - 用于客户API认证"""
+    key = models.CharField(max_length=64, primary_key=True, verbose_name='Token密钥')
+    client = models.ForeignKey(
+        Clients,
+        on_delete=models.CASCADE,
+        related_name='tokens',
+        db_column='client_id',
+        verbose_name='客户'
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    expires_at = models.DateTimeField(null=True, blank=True, verbose_name='过期时间')
+    
+    class Meta:
+        managed = False
+        db_table = 'client_tokens'
+        verbose_name = '客户Token'
+        verbose_name_plural = '客户Tokens'
+    
+    def save(self, *args, **kwargs):
+        if not self.key:
+            self.key = self.generate_key()
+        return super().save(*args, **kwargs)
+    
+    @classmethod
+    def generate_key(cls):
+        """生成Token密钥"""
+        import secrets
+        return secrets.token_urlsafe(48)  # 生成64字符的token
+    
+    def __str__(self):
+        return f"Token for {self.client.email}"
+
+
+class ClientVerificationToken(models.Model):
+    """客户邮箱验证Token模型（临时表，验证成功后删除）"""
+    key = models.CharField(max_length=64, primary_key=True, verbose_name='验证Token密钥')
+    client = models.ForeignKey(
+        Clients,
+        on_delete=models.CASCADE,
+        related_name='verification_tokens',
+        db_column='client_id',
+        verbose_name='客户'
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    expires_at = models.DateTimeField(verbose_name='过期时间')
+    
+    class Meta:
+        managed = False
+        db_table = 'client_verification_tokens'
+        verbose_name = '客户验证Token'
+        verbose_name_plural = '客户验证Tokens'
+    
+    def save(self, *args, **kwargs):
+        if not self.key:
+            self.key = self.generate_key()
+        if not self.expires_at:
+            from django.utils import timezone
+            from datetime import timedelta
+            self.expires_at = timezone.now() + timedelta(days=7)  # 7天过期
+        return super().save(*args, **kwargs)
+    
+    @classmethod
+    def generate_key(cls):
+        """生成验证Token密钥"""
+        import secrets
+        return secrets.token_urlsafe(48)  # 生成64字符的token
+    
+    def __str__(self):
+        return f"Verification Token for {self.client.email}"
 
 
 class Notes(models.Model):

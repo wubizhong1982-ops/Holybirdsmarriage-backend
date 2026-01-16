@@ -103,7 +103,7 @@ def generate_email_content_with_matched_clients(recipient_name, matched_clients)
             
             # 获取客户头像URL
             avatar_url = get_client_avatar_url(client)
-            client_name = client.username or client.email or '未命名'
+            client_name = client.get_full_name() or client.email or '未命名'
             
             # 如果没有头像，使用占位符
             if not avatar_url:
@@ -387,7 +387,7 @@ class Command(BaseCommand):
         sample_client = Clients.objects.filter(email__isnull=False).exclude(email='').first()
         recipient_name = "测试用户"
         if sample_client:
-            recipient_name = sample_client.username or sample_client.email or '测试用户'
+            recipient_name = sample_client.get_full_name() or sample_client.email or '测试用户'
         
         # 获取匹配的客户（随机选择）
         all_clients = Clients.objects.filter(email__isnull=False).exclude(email='')
@@ -407,7 +407,7 @@ class Command(BaseCommand):
             self.stdout.write(f'将包含 {len(matched_clients)} 个匹配客户')
             self.stdout.write('匹配客户列表:')
             for i, client in enumerate(matched_clients[:5], 1):
-                client_name = client.username or client.email or '未命名'
+                client_name = client.get_full_name() or client.email or '未命名'
                 self.stdout.write(f'  {i}. {client_name}')
             return
         

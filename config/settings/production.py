@@ -294,5 +294,33 @@ LOGGING = {
 SPECTACULAR_SETTINGS["SERVERS"] = [
     {"url": "https://holy-birds-backend.onrender.com", "description": "Production server"},
 ]
+
+# CORS配置 - 生产环境
+# ------------------------------------------------------------------------------
+# 生产环境明确指定允许的源（从环境变量读取，支持多个域名）
+CORS_ALLOWED_ORIGINS = env.list(
+    "CORS_ALLOWED_ORIGINS",
+    default=[
+        "https://holy-birds-backend.onrender.com",
+        "http://localhost:3000",  # 开发时可能需要
+        "http://localhost:3001",
+    ]
+)
+
+# 如果环境变量中有额外的源，也添加进去
+env_cors_origins = env.list("CORS_ORIGINS", default=[])
+if env_cors_origins:
+    CORS_ALLOWED_ORIGINS.extend(env_cors_origins)
+    # 去重
+    CORS_ALLOWED_ORIGINS = list(set(CORS_ALLOWED_ORIGINS))
+
+# 允许的源模式（支持通配符子域名）
+CORS_ALLOWED_ORIGIN_REGEXES = env.list(
+    "CORS_ALLOWED_ORIGIN_REGEXES",
+    default=[
+        r"^https://.*\.onrender\.com$",  # 允许所有onrender.com子域名
+    ]
+)
+
 # Your stuff...
 # ------------------------------------------------------------------------------

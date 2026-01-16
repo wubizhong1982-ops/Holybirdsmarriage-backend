@@ -3,12 +3,14 @@ import uuid
 
 class Clients(models.Model):
     id = models.UUIDField(primary_key=True)
-    username = models.TextField(unique=True, blank=True, null=True)
+    first_name = models.TextField(blank=True, null=True)
+    last_name = models.TextField(blank=True, null=True)
     password_hash = models.TextField()
     phone = models.TextField(blank=True, null=True)
     email = models.TextField(unique=True, blank=True, null=True)
     is_verified = models.BooleanField()
     avatar_id = models.BigIntegerField(blank=True, null=True)
+    full_body_photo_id = models.BigIntegerField(blank=True, null=True)
     membership_level = models.IntegerField(blank=True, null=True)
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()

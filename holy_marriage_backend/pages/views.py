@@ -231,7 +231,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
                 
                 clients_list.append({
                     'id': str(client.id),
-                    'name': client.username or client.email or '未命名',
+                    'name': client.get_full_name() or client.email or '未命名',
                     'age': profile.age if profile else None,
                     'gender': profile.gender if profile else None,
                     'income': float(profile.income) if profile and profile.income else None,
@@ -355,7 +355,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
                     
                     my_clients_list.append({
                         'id': str(client.id),
-                        'name': client.username or client.email or '未命名',
+                        'name': client.get_full_name() or client.email or '未命名',
                         'avatar_url': avatar_url,
                     })
             context['my_clients'] = my_clients_list
@@ -1301,7 +1301,7 @@ class ExportClientsExcelView(LoginRequiredMixin, View):
                 membership_display = membership_level_map.get(client.membership_level, '')
             
             # 写入行数据
-            ws.cell(row=row_num, column=1, value=client.username or client.email or '未命名')
+            ws.cell(row=row_num, column=1, value=client.get_full_name() or client.email or '未命名')
             ws.cell(row=row_num, column=2, value=profile.age if profile else None)
             ws.cell(row=row_num, column=3, value=gender_display)
             ws.cell(row=row_num, column=4, value=float(profile.income) if profile and profile.income else None)
@@ -1558,7 +1558,7 @@ class GetFilteredClientsAPIView(LoginRequiredMixin, View):
                         pass
             
             # 获取客户信息
-            clients = clients_query.values('id', 'username', 'email', 'membership_level', 'created_at')
+            clients = clients_query.values('id', 'first_name', 'last_name', 'email', 'membership_level', 'created_at')
             
             # 批量获取profile信息
             client_ids = [c['id'] for c in clients]
@@ -1570,9 +1570,13 @@ class GetFilteredClientsAPIView(LoginRequiredMixin, View):
             clients_list = []
             for client in clients:
                 profile = profiles_dict.get(client['id'])
+                # 构建全名
+                first_name = client.get('first_name') or ''
+                last_name = client.get('last_name') or ''
+                full_name = f"{first_name} {last_name}".strip() if (first_name or last_name) else None
                 clients_list.append({
                     'id': str(client['id']),
-                    'name': client['username'] or client['email'] or '未命名',
+                    'name': full_name or client['email'] or '未命名',
                     'email': client['email'],
                     'country': profile.country if profile else None,
                     'city': profile.city if profile else None,

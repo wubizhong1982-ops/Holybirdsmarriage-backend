@@ -335,7 +335,41 @@ REST_FRAMEWORK = {
 }
 
 # django-cors-headers - https://github.com/adamchainz/django-cors-headers#setup
+# ------------------------------------------------------------------------------
+# CORS配置 - 允许跨域请求
 CORS_URLS_REGEX = r"^/api/.*$"
+
+# 允许的源（Origin）- 在local.py和production.py中根据环境设置
+# CORS_ALLOWED_ORIGINS = []  # 在环境配置文件中设置
+
+# 是否允许携带凭证（cookies, authorization headers等）
+CORS_ALLOW_CREDENTIALS = True
+
+# 允许的HTTP方法
+CORS_ALLOW_METHODS = [
+    "DELETE",
+    "GET",
+    "OPTIONS",
+    "PATCH",
+    "POST",
+    "PUT",
+]
+
+# 允许的请求头
+CORS_ALLOW_HEADERS = [
+    "accept",
+    "accept-encoding",
+    "authorization",
+    "content-type",
+    "dnt",
+    "origin",
+    "user-agent",
+    "x-csrftoken",
+    "x-requested-with",
+]
+
+# 允许所有源（仅用于开发环境，生产环境应明确指定）
+# CORS_ALLOW_ALL_ORIGINS = True  # 在local.py中设置
 
 # By Default swagger ui is available only to admin user(s). You can change permission classes to change that
 # See more configuration options at https://drf-spectacular.readthedocs.io/en/latest/settings.html#settings
