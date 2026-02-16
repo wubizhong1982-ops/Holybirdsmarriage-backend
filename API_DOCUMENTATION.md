@@ -240,13 +240,100 @@ full_body_photo: [图片文件]
 ```
 
 **业务规则**:
-- 注册后账户默认未验证（`is_verified=false`），需要验证邮箱后才能登录
-- 注册成功后会自动发送验证邮件到客户邮箱
-- 验证邮件中的链接有效期为7天
+- 注册后账户默认未验证（`is_verified=false`），需要管理员验证后才能登录
 - 默认会员等级为普通会员（`membership_level=1`）
 - 头像和远景照片会自动上传到Wagtail的"Client Images" collection
 - 图片上传失败不会阻止注册，但会记录错误日志
-- 如果邮件发送失败，客户可以使用"重新发送验证邮件"API
+
+### 邮编查询（国家/城市）
+
+**端点**: `GET /api/business/postal-lookup/`
+
+**功能**: 根据国家与邮编查询对应的国家名与城市名（英文）。后端调用 [Zippopotam](https://zippopotam.us/) 免费接口，返回统一英文地名，供注册等场景使用（如根据用户输入的邮编自动带出国家、城市并展示）。
+
+**权限**: 公开访问（无需认证）
+
+**查询参数**:
+- `country` (string, 必需): 国家，支持以下任一形式：
+  - ISO 3166-1 两字母代码：`ca`（加拿大）、`us`（美国）、`cn`（中国）、`gb`（英国）、`au`（澳大利亚）、`de`（德国）、`fr`（法国）等
+  - 英文名：`canada`、`usa`、`china`、`australia`、`germany`、`france` 等
+- `postal_code` (string, 必需): 邮编（空格会被自动去除）
+
+**请求示例**:
+```
+GET /api/business/postal-lookup/?country=ca&postal_code=M5H2N2
+```
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "country": "Canada",
+  "city": "Toronto",
+  "state": "Ontario",
+  "postal_code": "M5H 2N2"
+}
+```
+
+**错误响应** (400 Bad Request - 缺少参数):
+```json
+{
+  "success": false,
+  "error": "缺少参数 country 或 postal_code"
+}
+```
+
+**错误响应** (400 Bad Request - 不支持的国家):
+```json
+{
+  "success": false,
+  "error": "不支持的国家: xxx，请使用 ISO 两字母代码（如 ca, us, cn）或英文名（如 canada, usa, china）"
+}
+```
+
+**错误响应** (404 Not Found - 未找到该邮编):
+```json
+{
+  "success": false,
+  "error": "未找到该邮编对应的地址"
+}
+```
+
+**错误响应** (502 Bad Gateway - 邮编服务不可用):
+```json
+{
+  "success": false,
+  "error": "无法连接邮编查询服务，请稍后重试"
+}
+```
+
+**业务规则**:
+- 返回的地名为英文（Zippopotam 仅提供英文），前端可统一按英文展示
+- 支持 60+ 国家/地区，具体以 Zippopotam 支持为准
+- `state` 为州/省名称（若有），可选用于展示
+
+### 允许的国家列表
+
+**端点**: `GET /api/business/countries/`
+
+**功能**: 返回当前项目允许选择的国家列表（仅加拿大、中国），供注册页、查看会员筛选等下拉使用。
+
+**权限**: 公开访问（无需认证）
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "data": [
+    { "code": "ca", "name": "Canada" },
+    { "code": "cn", "name": "China" }
+  ]
+}
+```
+
+**字段说明**:
+- `code`: 国家代码（ISO 两字母，用于邮编查询等）
+- `name`: 国家英文名称（用于展示及提交后端）
 
 ### 客户登录
 
@@ -328,136 +415,6 @@ Authorization: Token dGhpc2lzYXZlcnlsb25ndG9rZW5zdHJpbmd0aGF0aXN1c2VkZm9yYXV0aGV
 - 只有已验证的账户（`is_verified=true`）才能登录
 - Token有效期为30天
 - 每次登录会创建新的Token（旧Token保留，支持多设备登录）
-
-### 客户邮箱验证
-
-**端点**: `GET /api/business/clients/verify/<token_key>/`
-
-**功能**: 通过验证链接验证客户邮箱。
-
-**权限**: 公开访问（无需认证）
-
-**路径参数**:
-- `token_key` (string): 验证Token（从验证邮件中获取）
-
-**响应示例** (200 OK - 验证成功):
-```json
-{
-  "success": true,
-  "message": "邮箱验证成功！您现在可以登录了"
-}
-```
-
-**响应示例** (200 OK - 已验证):
-```json
-{
-  "success": true,
-  "message": "您的邮箱已验证"
-}
-```
-
-**错误响应** (400 Bad Request - Token过期):
-```json
-{
-  "success": false,
-  "error": "验证链接已过期，请重新注册或请求新的验证邮件"
-}
-```
-
-**错误响应** (400 Bad Request - 无效Token):
-```json
-{
-  "success": false,
-  "error": "无效的验证链接"
-}
-```
-
-**业务规则**:
-- 验证链接有效期为7天
-- 验证成功后，验证Token会被删除（验证状态保存在 `clients.is_verified` 字段中）
-- 验证成功后，客户的 `is_verified` 字段会被设置为 `true`
-- 如果客户已经验证过，访问验证链接会返回成功消息
-- 验证Token是临时性的，仅用于邮箱验证，验证完成后不再需要
-
-### 重新发送验证邮件
-
-**端点**: `POST /api/business/clients/resend-verification/`
-
-**功能**: 重新发送验证邮件到客户邮箱。
-
-**权限**: 公开访问（无需认证）
-
-**请求参数**:
-- `email` (string, 必需): 客户邮箱地址
-
-**请求示例**:
-```json
-{
-  "email": "client@example.com"
-}
-```
-
-**响应示例** (200 OK):
-```json
-{
-  "success": true,
-  "message": "验证邮件已重新发送，请查收"
-}
-```
-
-**响应示例** (200 OK - 已验证):
-```json
-{
-  "success": true,
-  "message": "您的邮箱已验证，无需重新验证"
-}
-```
-
-**错误响应** (400 Bad Request):
-```json
-{
-  "success": false,
-  "error": "请提供邮箱地址"
-}
-```
-
-```json
-{
-  "success": false,
-  "error": "该邮箱未注册"
-}
-```
-
-**业务规则**:
-- 如果客户邮箱已验证，会返回提示信息，不会重新发送邮件
-- 如果客户邮箱未注册，会返回错误
-- 重新发送的验证邮件会生成新的验证Token，旧的Token将失效
-
-### 客户退出登录
-
-**端点**: `POST /api/business/clients/logout/`
-
-**功能**: 客户退出登录，删除当前Token。
-
-**权限**: 需要Token认证
-
-**请求头**:
-```
-Authorization: Token <token_key>
-```
-
-**响应示例** (200 OK):
-```json
-{
-  "success": true,
-  "message": "退出登录成功"
-}
-```
-
-**业务规则**:
-- 删除当前使用的Token
-- 如果Token不存在也返回成功（幂等性，避免重复退出）
-- 退出后该Token将无法再用于API认证
 
 ### 获取客户信息
 
@@ -975,7 +932,7 @@ Authorization: Token <token_key>
 
 #### 设置客户负责人
 
-**端点**: `PUT /business/api/clients/{client_id}/coordinator/`
+**端点**: `PUT /api/business/clients/{client_id}/coordinator/`
 
 **功能**: 为指定客户设置负责人。
 
@@ -1017,7 +974,7 @@ Authorization: Token <token_key>
 
 #### 删除客户负责人
 
-**端点**: `DELETE /business/api/clients/{client_id}/coordinator/`
+**端点**: `DELETE /api/business/clients/{client_id}/coordinator/`
 
 **功能**: 删除指定客户的负责人。
 
@@ -1038,7 +995,7 @@ Authorization: Token <token_key>
 
 #### 获取期望问卷问题列表
 
-**端点**: `GET /business/api/business/expectation-questions/`
+**端点**: `GET /api/business/expectation-questions/`
 
 **功能**: 获取期望问卷的问题引用列表。
 
@@ -1069,7 +1026,7 @@ Authorization: Token <token_key>
 
 #### 获取单个期望问卷问题
 
-**端点**: `GET /business/api/business/expectation-questions/{reference_id}/`
+**端点**: `GET /api/business/expectation-questions/{reference_id}/`
 
 **功能**: 获取指定期望问卷问题引用的详细信息。
 
@@ -1082,7 +1039,7 @@ Authorization: Token <token_key>
 
 #### 创建期望问卷问题引用
 
-**端点**: `POST /business/api/business/expectation-questions/`
+**端点**: `POST /api/business/expectation-questions/`
 
 **功能**: 为期望问卷创建问题引用（从注册问卷中选择问题）。
 
@@ -1111,7 +1068,7 @@ Authorization: Token <token_key>
 
 #### 更新期望问卷问题引用
 
-**端点**: `PUT /business/api/business/expectation-questions/{reference_id}/`
+**端点**: `PUT /api/business/expectation-questions/{reference_id}/`
 
 **功能**: 更新期望问卷问题引用（更换引用的原问题或调整顺序）。
 
@@ -1138,7 +1095,7 @@ Authorization: Token <token_key>
 
 #### 删除期望问卷问题引用
 
-**端点**: `DELETE /business/api/business/expectation-questions/{reference_id}/`
+**端点**: `DELETE /api/business/expectation-questions/{reference_id}/`
 
 **功能**: 删除期望问卷问题引用。
 
@@ -1156,7 +1113,7 @@ Authorization: Token <token_key>
 
 ### 获取可用问题列表 API
 
-**端点**: `GET /business/api/business/available-questions/`
+**端点**: `GET /api/business/available-questions/`
 
 **功能**: 获取所有可用于期望问卷的问题列表（所有注册问卷的问题），按问卷和章节分组。
 
@@ -1199,13 +1156,99 @@ Authorization: Token <token_key>
 }
 ```
 
+### 获取客户列表
+
+**端点**: `GET /api/business/clients/list/`
+
+**功能**: 获取所有客户信息列表，支持多条件筛选和分页。
+
+**权限**: 需要认证（**员工 Token** 或 **客户 Token** 均可）。已登录员工可查看客户列表用于管理；已登录客户可查看（筛选后的）客户列表用于浏览/匹配。
+
+**请求头**:
+```
+Authorization: Token <token_key>
+```
+（`token_key` 可为员工登录后获取的 Token，或客户登录后获取的 Token。）
+
+**查询参数**:
+- `country` (string, 可选): 国家筛选（精确匹配）
+- `city` (string, 可选): 城市筛选（模糊匹配）
+- `gender` (string, 可选): 称谓/性别筛选（精确匹配，如 'male', 'female', '男', '女'）
+- `age_min` (integer, 可选): 年龄最小值
+- `age_max` (integer, 可选): 年龄最大值
+- `income_min` (decimal, 可选): 收入最小值
+- `income_max` (decimal, 可选): 收入最大值
+- `page` (integer, 可选): 页码（默认1）
+- `page_size` (integer, 可选): 每页数量（默认10）
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "first_name": "张",
+      "last_name": "三",
+      "gender": "male",
+      "age": 25,
+      "income": 50000.00,
+      "country": "中国",
+      "city": "北京"
+    },
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440001",
+      "first_name": "李",
+      "last_name": "四",
+      "gender": "female",
+      "age": 28,
+      "income": 60000.00,
+      "country": "中国",
+      "city": "上海"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "page_size": 10,
+    "total_pages": 5,
+    "total_count": 50,
+    "has_next": true,
+    "has_previous": false
+  }
+}
+```
+
+**错误响应** (401 Unauthorized):
+```json
+{
+  "success": false,
+  "error": "未提供有效的认证Token"
+}
+```
+
+**错误响应** (401 Unauthorized - Token过期):
+```json
+{
+  "success": false,
+  "error": "Token已过期，请重新登录"
+}
+```
+
+**业务规则**:
+- 需要有效的认证：支持**员工 Token**（后台管理）或**客户 Token**（C 端浏览/匹配）
+- 支持多条件组合筛选
+- 年龄和收入支持范围筛选（age_min/age_max, income_min/income_max）
+- 城市筛选使用模糊匹配（包含指定字符串）
+- 国家、称谓筛选使用精确匹配
+- 默认每页返回10条记录，可通过page_size调整
+
 ---
 
 ## 邮件功能 API
 
 ### 发送邮件
 
-**端点**: `POST /business/api/email/send/`
+**端点**: `POST /api/business/email/send/`
 
 **功能**: 根据筛选条件或选中的客户列表批量发送邮件。
 
@@ -1258,7 +1301,7 @@ Authorization: Token <token_key>
 
 ### 获取筛选后的客户列表
 
-**端点**: `POST /business/api/email/clients/`
+**端点**: `POST /api/business/email/clients/`
 
 **功能**: 根据筛选条件获取符合条件的客户列表（用于邮件发送前预览）。
 
@@ -1300,7 +1343,7 @@ Authorization: Token <token_key>
 
 ### 导出客户 Excel
 
-**端点**: `GET /business/export-clients-excel/`
+**端点**: `GET /api/business/export-clients-excel/`
 
 **功能**: 根据筛选条件导出客户数据为 Excel 文件。
 
@@ -1422,27 +1465,6 @@ Authorization: Token <token_key>
 
 **说明**: 用于客户API认证，每个客户可以有多个Token（支持多设备登录）
 
-### 客户验证Token模型 (ClientVerificationToken)
-
-**表名**: `client_verification_tokens`
-
-**字段**:
-- `key` (string, PK): 验证Token密钥（64字符）
-- `client_id` (UUID, FK): 客户 ID（外键，级联删除）
-- `created_at` (datetime): Token创建时间
-- `expires_at` (datetime): Token过期时间（默认7天）
-
-**索引**:
-- `idx_client_verification_tokens_client_id`: 客户ID索引
-- `idx_client_verification_tokens_expires_at`: 过期时间索引
-
-**说明**: 
-- 用于客户邮箱验证的临时Token表
-- 验证成功后Token会被删除（验证状态保存在 `clients.is_verified` 字段中）
-- 有效期为7天
-- 验证Token仅用于邮箱验证，验证完成后不再需要
-- 登录Token（ClientToken）在登录成功后生成，用于API认证
-
 ### 用户-客户关联模型 (UserClients)
 
 **表名**: `user_clients`
@@ -1502,7 +1524,7 @@ Authorization: Token <token_key>
 - `order_index` (integer): 顺序索引
 - `prompt` (text): 问题内容（中文）
 - `prompt_en` (text, nullable): 问题内容（英文）
-- `type` (string): 问题类型（short_text, single_choice, multi_choice, range）
+- `type` (string): 问题类型（short_text, single_choice, multi_choice, integer）
 - `is_required` (boolean): 是否必填
 - `placeholder` (text, nullable): 占位符提示（中文）
 - `placeholder_en` (text, nullable): 占位符提示（英文）
@@ -1786,34 +1808,23 @@ Authorization: Token <token_key>
 1. **注册流程**:
    - 客户注册时需要提供邮箱、密码、手机号、国家、邮编、年龄、性别
    - 邮箱和手机号必须唯一
-   - 注册后账户默认未验证（`is_verified=false`），需要验证邮箱后才能登录
-   - 注册成功后会自动发送验证邮件到客户邮箱
-   - 验证邮件中的链接有效期为7天
+   - 注册后账户默认未验证（`is_verified=false`），需要管理员验证后才能登录
    - 默认会员等级为普通会员（`membership_level=1`）
    - 支持上传头像和远景照片（可选），图片会自动上传到Wagtail的"Client Images" collection
-   - 如果邮件发送失败，客户可以使用"重新发送验证邮件"API
 
-2. **邮箱验证规则**:
-   - 注册后会自动发送验证邮件
-   - 验证链接有效期为7天
-   - 验证成功后，验证Token会被删除（验证状态保存在 `clients.is_verified` 字段中）
-   - 验证成功后，客户的 `is_verified` 字段会被设置为 `true`
-   - 验证Token是临时性的，仅用于邮箱验证，验证完成后不再需要
-   - 如果未收到验证邮件，可以使用"重新发送验证邮件"API
-
-3. **登录规则**:
+2. **登录规则**:
    - 只有已验证的账户（`is_verified=true`）才能登录
    - 使用邮箱和密码登录
    - 登录成功后返回Token和客户信息
    - Token有效期为30天
 
-4. **Token管理**:
+3. **Token管理**:
    - 每个客户可以有多个Token（支持多设备登录）
    - Token格式：64字符的URL安全字符串
    - Token过期后需要重新登录
    - 使用方式：在HTTP Header中添加 `Authorization: Token <token_key>`
 
-5. **密码安全**:
+4. **密码安全**:
    - 使用Django的密码哈希机制（Argon2/PBKDF2）
    - 密码最少6个字符
    - 密码以哈希形式存储在数据库中

@@ -17,6 +17,37 @@ SECRET_KEY = env(
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1"]  # noqa: S104
 
+# CORS配置 - 允许前端跨域访问
+# ------------------------------------------------------------------------------
+# 开发环境：允许所有源（仅用于本地开发）
+CORS_ALLOW_ALL_ORIGINS = True
+
+# 允许携带凭证（cookies, authorization headers等）
+CORS_ALLOW_CREDENTIALS = True
+
+# 允许的HTTP方法
+CORS_ALLOW_METHODS = [
+    "DELETE",
+    "GET",
+    "OPTIONS",
+    "PATCH",
+    "POST",
+    "PUT",
+]
+
+# 允许的请求头
+CORS_ALLOW_HEADERS = [
+    "accept",
+    "accept-encoding",
+    "authorization",
+    "content-type",
+    "dnt",
+    "origin",
+    "user-agent",
+    "x-csrftoken",
+    "x-requested-with",
+]
+
 # DATABASES - 使用环境变量配置远程数据库
 # ------------------------------------------------------------------------------
 DATABASES = {
@@ -206,16 +237,3 @@ AWS_S3_FILE_OVERWRITE = False
 # ------------------------------------------------------------------------------
 # https://django-extensions.readthedocs.io/en/latest/installation_instructions.html#configuration
 INSTALLED_APPS += ["django_extensions"]
-
-# CORS配置 - 开发环境允许所有源
-# ------------------------------------------------------------------------------
-# 开发环境允许所有跨域请求（方便前端开发）
-CORS_ALLOW_ALL_ORIGINS = True
-
-# 或者明确指定允许的源（推荐用于更安全的环境）
-# CORS_ALLOWED_ORIGINS = [
-#     "http://localhost:3000",
-#     "http://localhost:3001",
-#     "http://127.0.0.1:3000",
-#     "http://127.0.0.1:3001",
-# ]

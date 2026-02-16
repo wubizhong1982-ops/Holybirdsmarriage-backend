@@ -13,16 +13,27 @@
         {% if row.question_type == 'short_text' %}bg-info
         {% elif row.question_type == 'single_choice' %}bg-primary
         {% elif row.question_type == 'multi_choice' %}bg-success
-        {% elif row.question_type == 'range' %}bg-warning
+        {% elif row.question_type == 'integer' %}bg-danger
         {% else %}bg-secondary
         {% endif %}">
         {% if row.question_type == 'short_text' %}简短文本
         {% elif row.question_type == 'single_choice' %}单选题
         {% elif row.question_type == 'multi_choice' %}多选题
-        {% elif row.question_type == 'range' %}范围
+        {% elif row.question_type == 'integer' %}整数
         {% else %}{{ row.question_type }}
         {% endif %}
     </span>
+    {% if row.expectation_config %}
+        {% if row.question_type == 'integer' and row.expectation_config.number_min and row.expectation_config.number_max %}
+            <br><small style="color: #a0aec0; font-size: 0.75rem;">
+                <i class="fas fa-filter me-1"></i>范围: {{ row.expectation_config.number_min }}-{{ row.expectation_config.number_max }}
+            </small>
+        {% elif row.question_type in 'single_choice,multi_choice' and row.expectation_config.custom_options %}
+            <br><small style="color: #a0aec0; font-size: 0.75rem;">
+                <i class="fas fa-tags me-1"></i>{{ row.expectation_config.custom_options|length }} 个自定义选项
+            </small>
+        {% endif %}
+    {% endif %}
 </td>
 <td>
     {% if row.is_required %}
@@ -35,6 +46,15 @@
     {% if row.question_type in 'single_choice,multi_choice' %}
         <span class="badge bg-info">
             {{ row.options_count|default:0 }}项
+        </span>
+        {% if row.expectation_config.custom_options %}
+            <br><small style="color: #a0aec0; font-size: 0.75rem;">
+                自定义: {{ row.expectation_config.custom_options|length }}项
+            </small>
+        {% endif %}
+    {% elif row.question_type == 'integer' and row.expectation_config.number_min and row.expectation_config.number_max %}
+        <span class="badge bg-danger">
+            {{ row.expectation_config.number_min }}-{{ row.expectation_config.number_max }}
         </span>
     {% else %}
         <span class="text-muted">-</span>

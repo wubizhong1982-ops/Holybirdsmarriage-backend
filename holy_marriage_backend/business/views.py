@@ -54,9 +54,16 @@ class ClientNotesView(LoginRequiredMixin, TemplateView):
             # 获取客户信息
             try:
                 client = Clients.objects.get(id=client_id)
+                # 获取客户名称：优先使用 first_name + last_name，否则使用 email
+                client_name = None
+                if client.first_name or client.last_name:
+                    client_name = f"{client.first_name or ''} {client.last_name or ''}".strip()
+                if not client_name:
+                    client_name = client.email or '未命名'
+                
                 context['client'] = {
                     'id': str(client.id),
-                    'name': client.get_full_name() or client.email or '未命名',
+                    'name': client_name,
                 }
             except Clients.DoesNotExist:
                 raise Http404("客户不存在")

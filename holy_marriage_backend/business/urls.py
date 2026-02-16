@@ -2,11 +2,28 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import ActivityPageViewSet, ClientNotesAPIView
 # 问题管理视图从 pages 应用导入
-from holy_marriage_backend.pages.views import QuestionAPIView
-# 客户认证API
-from holy_marriage_backend.business.api.views import (
-    client_register, client_login, client_logout, client_profile,
-    client_verify, client_resend_verification
+from holy_marriage_backend.pages.views import (
+    QuestionAPIView,
+    ExportClientsExcelView,
+    ClientCoordinatorAPIView,
+    ExpectationQuestionAPIView,
+    ExpectationQuestionConfigAPIView,
+    QuestionOptionsAPIView,
+    AvailableQuestionsAPIView,
+    SendEmailAPIView,
+    GetFilteredClientsAPIView,
+)
+# 客户端API视图
+from .api.views import (
+    client_register,
+    client_login,
+    client_profile,
+    client_logout,
+    client_verify,
+    client_resend_verification,
+    client_list,
+    postal_lookup,
+    countries_list,
 )
 
 router = DefaultRouter()
@@ -15,17 +32,37 @@ router.register(r'activities', ActivityPageViewSet)
 app_name = 'business'
 urlpatterns = [
     path('', include(router.urls)),
-    # 客户认证API
-    path('clients/register/', client_register, name='client_register'),
-    path('clients/login/', client_login, name='client_login'),
-    path('clients/logout/', client_logout, name='client_logout'),
-    path('clients/profile/', client_profile, name='client_profile'),
-    path('clients/verify/<str:token_key>/', client_verify, name='client_verify'),
-    path('clients/resend-verification/', client_resend_verification, name='client_resend_verification'),
     # 问题管理 API - 使用手动路由，不使用 ViewSet
     path('questions/', QuestionAPIView.as_view(), name='questions_api'),
     path('questions/<uuid:question_id>/', QuestionAPIView.as_view(), name='question_detail_api'),
+    path('questions/<uuid:question_id>/options/', QuestionOptionsAPIView.as_view(), name='question_options_api'),
     # 客户笔记 API
     path('clients/<uuid:client_id>/notes/', ClientNotesAPIView.as_view(), name='client_notes_api'),
     path('clients/<uuid:client_id>/notes/<uuid:note_id>/', ClientNotesAPIView.as_view(), name='client_note_detail_api'),
+    # 客户负责人 API
+    path('clients/<uuid:client_id>/coordinator/', ClientCoordinatorAPIView.as_view(), name='client_coordinator'),
+    # 客户端认证 API
+    path('clients/register/', client_register, name='client_register'),
+    path('clients/login/', client_login, name='client_login'),
+    path('clients/profile/', client_profile, name='client_profile'),
+    path('clients/logout/', client_logout, name='client_logout'),
+    path('clients/verify/<str:token_key>/', client_verify, name='client_verify'),
+    path('clients/resend-verification/', client_resend_verification, name='client_resend_verification'),
+    # 客户端列表 API
+    path('clients/list/', client_list, name='client_list'),
+    # 邮编查询（国家/城市，供注册等使用）
+    path('postal-lookup/', postal_lookup, name='postal_lookup'),
+    # 允许的国家列表（供注册、筛选下拉使用）
+    path('countries/', countries_list, name='countries_list'),
+    # 导出客户 Excel
+    path('export-clients-excel/', ExportClientsExcelView.as_view(), name='export_clients_excel'),
+    # 期望问卷问题 API
+    path('expectation-questions/', ExpectationQuestionAPIView.as_view(), name='expectation_question_api'),
+    path('expectation-questions/<uuid:reference_id>/', ExpectationQuestionAPIView.as_view(), name='expectation_question_api_detail'),
+    path('expectation-questions/<uuid:reference_id>/config/', ExpectationQuestionConfigAPIView.as_view(), name='expectation_question_config_api'),
+    # 可用问题列表 API
+    path('available-questions/', AvailableQuestionsAPIView.as_view(), name='available_questions_api'),
+    # 邮件 API
+    path('email/send/', SendEmailAPIView.as_view(), name='send_email_api'),
+    path('email/clients/', GetFilteredClientsAPIView.as_view(), name='get_filtered_clients_api'),
 ]

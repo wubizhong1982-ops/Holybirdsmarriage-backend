@@ -260,8 +260,7 @@ EMAIL_BACKEND = env(
     default="django.core.mail.backends.smtp.EmailBackend",
 )
 # https://docs.djangoproject.com/en/dev/ref/settings/#email-timeout
-# 增加超时时间以应对网络延迟（特别是生产环境如 Render.com）
-EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=30)
+EMAIL_TIMEOUT = 5
 
 # ADMIN
 # ------------------------------------------------------------------------------
@@ -309,7 +308,17 @@ ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 # https://docs.allauth.org/en/latest/account/configuration.html
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 # https://docs.allauth.org/en/latest/account/configuration.html
-ACCOUNT_EMAIL_VERIFICATION = "none"  # Disable email verification, use admin approval instead
+# 邮箱验证设置：发送验证邮件但不强制验证
+# "mandatory" = 强制验证才能注册
+# "optional" = 发送邮件但不强制验证
+# "none" = 不发送验证邮件
+ACCOUNT_EMAIL_VERIFICATION = env.str("DJANGO_ACCOUNT_EMAIL_VERIFICATION", "optional")  # 发送邮件但不强制验证
+# 全局变量：是否要求邮箱验证才能注册（临时关闭）
+# 设置为 False 时，即使发送了验证邮件，也不强制验证即可注册
+REQUIRE_EMAIL_VERIFICATION_FOR_REGISTRATION = env.bool("REQUIRE_EMAIL_VERIFICATION_FOR_REGISTRATION", False)
+# 全局变量：是否要求邮箱验证才能登录
+# 设置为 False 时，即使邮箱未验证也可以正常登录
+REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN = env.bool("REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN", False)
 # https://docs.allauth.org/en/latest/account/configuration.html
 ACCOUNT_ADAPTER = "holy_marriage_backend.users.adapters.AccountAdapter"
 # https://docs.allauth.org/en/latest/account/forms.html
@@ -335,41 +344,7 @@ REST_FRAMEWORK = {
 }
 
 # django-cors-headers - https://github.com/adamchainz/django-cors-headers#setup
-# ------------------------------------------------------------------------------
-# CORS配置 - 允许跨域请求
 CORS_URLS_REGEX = r"^/api/.*$"
-
-# 允许的源（Origin）- 在local.py和production.py中根据环境设置
-# CORS_ALLOWED_ORIGINS = []  # 在环境配置文件中设置
-
-# 是否允许携带凭证（cookies, authorization headers等）
-CORS_ALLOW_CREDENTIALS = True
-
-# 允许的HTTP方法
-CORS_ALLOW_METHODS = [
-    "DELETE",
-    "GET",
-    "OPTIONS",
-    "PATCH",
-    "POST",
-    "PUT",
-]
-
-# 允许的请求头
-CORS_ALLOW_HEADERS = [
-    "accept",
-    "accept-encoding",
-    "authorization",
-    "content-type",
-    "dnt",
-    "origin",
-    "user-agent",
-    "x-csrftoken",
-    "x-requested-with",
-]
-
-# 允许所有源（仅用于开发环境，生产环境应明确指定）
-# CORS_ALLOW_ALL_ORIGINS = True  # 在local.py中设置
 
 # By Default swagger ui is available only to admin user(s). You can change permission classes to change that
 # See more configuration options at https://drf-spectacular.readthedocs.io/en/latest/settings.html#settings

@@ -70,6 +70,7 @@
                                 <option value="single_choice">单选题</option>
                                 <option value="multi_choice">多选题</option>
                                 <option value="range">范围</option>
+                                <option value="integer">整数</option>
                             </select>
                         </div>
                         <div class="col-md-6">
@@ -117,6 +118,26 @@
                                 <input type="text" class="form-control" id="rangeUnit" placeholder="如：岁、元、cm" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
                             </div>
                         </div>
+                    </div>
+
+                    <!-- 整数配置（当类型为整数时显示） -->
+                    <div class="mb-3" id="integerConfig" style="display: none;">
+                        <label class="form-label">整数范围配置 *</label>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <label class="form-label">最小值</label>  
+                                <input type="number" class="form-control" id="integerMin" step="1" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">最大值</label>
+                                <input type="number" class="form-control" id="integerMax" step="1" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">单位（如：岁、cm）</label>
+                                <input type="text" class="form-control" id="integerUnit" placeholder="如：岁、cm" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            </div>
+                        </div>
+                        <small class="form-text" style="color: #a0aec0;">用户填写时只能输入此范围内的整数（如年龄12-150）</small>
                     </div>
 
                     <!-- 其他设置 -->
@@ -167,6 +188,11 @@ function openAddModal() {
     document.getElementById('rangeMax').value = '';
     document.getElementById('rangeUnit').value = '';
     document.getElementById('rangeConfig').style.display = 'none';
+    // 清空整数配置
+    document.getElementById('integerMin').value = '';
+    document.getElementById('integerMax').value = '';
+    document.getElementById('integerUnit').value = '';
+    document.getElementById('integerConfig').style.display = 'none';
     // 清空英文字段
     document.getElementById('promptEn').value = '';
     document.getElementById('placeholderEn').value = '';
@@ -177,10 +203,12 @@ function toggleOptionsField() {
     const questionType = document.getElementById('questionType').value;
     const optionsConfig = document.getElementById('optionsConfig');
     const rangeConfig = document.getElementById('rangeConfig');
+    const integerConfig = document.getElementById('integerConfig');
     
     // 先隐藏所有配置区域
     optionsConfig.style.display = 'none';
     rangeConfig.style.display = 'none';
+    integerConfig.style.display = 'none';
     
     if (questionType === 'single_choice' || questionType === 'multi_choice') {
         // 显示选项配置
@@ -192,6 +220,9 @@ function toggleOptionsField() {
     } else if (questionType === 'range') {
         // 显示范围配置
         rangeConfig.style.display = 'block';
+    } else if (questionType === 'integer') {
+        // 显示整数配置
+        integerConfig.style.display = 'block';
     }
 }
 
@@ -243,12 +274,20 @@ function removeOption(btn) {
 
 // 保存问题
 async function saveQuestion() {
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:entry',message:'Save question function called',data:{},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+    // #endregion
+    
     const questionId = document.getElementById('questionId').value;
     // 验证必填字段
     const prompt = document.getElementById('prompt').value.trim();
     const promptEn = document.getElementById('promptEn').value.trim();
     const placeholder = document.getElementById('placeholder').value.trim();
     const placeholderEn = document.getElementById('placeholderEn').value.trim();
+    
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:fields',message:'Form fields collected',data:{questionId:questionId,prompt:prompt,promptEn:promptEn,placeholder:placeholder,placeholderEn:placeholderEn},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+    // #endregion
     
     if (!prompt) {
         alert('请填写问题内容（中文）');
@@ -265,13 +304,19 @@ async function saveQuestion() {
         return;
     }
     
+    const questionType = document.getElementById('questionType').value;
+    
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:questionType',message:'Question type determined',data:{questionType:questionType},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+    // #endregion
+    
     const formData = {
         questionnaire: '{{ section.questionnaire.id }}',
         section: sectionId,
         order_index: parseInt(document.getElementById('orderIndex').value),
         prompt: prompt,
         prompt_en: promptEn,
-        question_type: document.getElementById('questionType').value,
+        question_type: questionType,
         is_required: document.getElementById('isRequired').checked,
         placeholder: placeholder || null,
         placeholder_en: placeholderEn || null,
@@ -330,10 +375,55 @@ async function saveQuestion() {
             max: parseFloat(max),
             unit: unit || ''
         };
+    } else if (formData.question_type === 'integer') {
+        // 处理整数配置
+        const min = document.getElementById('integerMin').value;
+        const max = document.getElementById('integerMax').value;
+        const unit = document.getElementById('integerUnit').value;
+        
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:integer_config',message:'Integer config values',data:{min:min,max:max,unit:unit},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+        // #endregion
+        
+        if (!min || !max) {
+            alert('请填写最小值和最大值');
+            return;
+        }
+        
+        const minInt = parseInt(min);
+        const maxInt = parseInt(max);
+        
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:integer_parsed',message:'Integer values parsed',data:{minInt:minInt,maxInt:maxInt,isNaNMin:isNaN(minInt),isNaNMax:isNaN(maxInt)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+        // #endregion
+        
+        if (isNaN(minInt) || isNaN(maxInt)) {
+            alert('最小值和最大值必须是整数');
+            return;
+        }
+        
+        if (minInt >= maxInt) {
+            alert('最小值必须小于最大值');
+            return;
+        }
+        
+        formData.config = {
+            min: minInt,
+            max: maxInt,
+            unit: unit || ''
+        };
+        
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:integer_config_final',message:'Final integer config',data:{config:formData.config},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+        // #endregion
     } else {
         // short_text 类型，config 设为空对象
         formData.config = {};
     }
+    
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:before_fetch',message:'About to send request',data:{url:questionId?`${apiUrl}${questionId}/`:apiUrl,method:questionId?'PUT':'POST',formData:formData},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+    // #endregion
     
     try {
         const url = questionId ? `${apiUrl}${questionId}/` : apiUrl;
@@ -349,13 +439,29 @@ async function saveQuestion() {
             body: JSON.stringify(formData)
         });
         
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:response',message:'Response received',data:{status:response.status,statusText:response.statusText,ok:response.ok},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+        // #endregion
+        
         if (response.ok) {
             location.reload();
         } else {
-            const error = await response.json();
-            alert('保存失败: ' + JSON.stringify(error));
+            const errorData = await response.json();
+            const errorMessage = errorData.error || errorData.message || JSON.stringify(errorData);
+            
+            // #region agent log
+            fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:error',message:'Save failed',data:{errorData:errorData,errorMessage:errorMessage,formData:formData},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+            // #endregion
+            
+            console.error('保存失败:', errorData);
+            console.error('请求数据:', formData);
+            alert('保存失败: ' + errorMessage);
         }
     } catch (error) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:exception',message:'Exception occurred',data:{error:error.message,stack:error.stack},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+        // #endregion
+        console.error('保存异常:', error);
         alert('保存失败: ' + error.message);
     }
 }
@@ -464,15 +570,28 @@ async function editQuestion(questionId) {
             // 处理范围配置
             document.getElementById('optionsConfig').style.display = 'none';
             document.getElementById('rangeConfig').style.display = 'block';
+            document.getElementById('integerConfig').style.display = 'none';
             
             if (question.config) {
                 document.getElementById('rangeMin').value = question.config.min || '';
                 document.getElementById('rangeMax').value = question.config.max || '';
                 document.getElementById('rangeUnit').value = question.config.unit || '';
             }
+        } else if (question.question_type === 'integer') {
+            // 处理整数配置
+            document.getElementById('optionsConfig').style.display = 'none';
+            document.getElementById('rangeConfig').style.display = 'none';
+            document.getElementById('integerConfig').style.display = 'block';
+            
+            if (question.config) {
+                document.getElementById('integerMin').value = question.config.min || '';
+                document.getElementById('integerMax').value = question.config.max || '';
+                document.getElementById('integerUnit').value = question.config.unit || '';
+            }
         } else {
             document.getElementById('optionsConfig').style.display = 'none';
             document.getElementById('rangeConfig').style.display = 'none';
+            document.getElementById('integerConfig').style.display = 'none';
         }
         
         new bootstrap.Modal(document.getElementById('questionModal')).show();

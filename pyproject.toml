@@ -178,6 +178,7 @@ dependencies = [
     "psycopg[binary]==3.2.*",
     "python-slugify==8.0.4",
     "redis==6.4.0",
+    "stripe>=14.1.0",
     "wagtail",
     "whitenoise==6.11.0",
 ]

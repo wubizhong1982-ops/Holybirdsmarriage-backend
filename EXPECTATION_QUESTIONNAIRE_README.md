@@ -89,19 +89,19 @@ python database/create_expectation_questionnaire.py
 ### 获取期望问卷问题列表
 
 ```
-GET /business/api/business/expectation-questions/?section_id=<section_id>
+GET /api/business/expectation-questions/?section_id=<section_id>
 ```
 
 ### 获取单个引用
 
 ```
-GET /business/api/business/expectation-questions/<reference_id>/
+GET /api/business/expectation-questions/<reference_id>/
 ```
 
 ### 创建问题引用
 
 ```
-POST /business/api/business/expectation-questions/
+POST /api/business/expectation-questions/
 Body: {
     "expectation_section": "<section_id>",
     "referenced_question_id": "<question_id>",
@@ -112,7 +112,7 @@ Body: {
 ### 更新问题引用
 
 ```
-PUT /business/api/business/expectation-questions/<reference_id>/
+PUT /api/business/expectation-questions/<reference_id>/
 Body: {
     "referenced_question_id": "<new_question_id>",  // 可选：更换引用的原问题
     "order_index": 2  // 可选：调整顺序
@@ -122,13 +122,13 @@ Body: {
 ### 删除问题引用
 
 ```
-DELETE /business/api/business/expectation-questions/<reference_id>/
+DELETE /api/business/expectation-questions/<reference_id>/
 ```
 
 ### 获取可用问题列表
 
 ```
-GET /business/api/business/available-questions/?expectation_section_id=<section_id>
+GET /api/business/available-questions/?expectation_section_id=<section_id>
 ```
 
 返回所有注册问卷中的问题，按问卷和章节分组，并标记哪些已被引用。

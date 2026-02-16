@@ -10,13 +10,13 @@
         {% if row.question_type == 'short_text' %}bg-info
         {% elif row.question_type == 'single_choice' %}bg-primary
         {% elif row.question_type == 'multi_choice' %}bg-success
-        {% elif row.question_type == 'range' %}bg-warning
+        {% elif row.question_type == 'integer' %}bg-danger
         {% else %}bg-secondary
         {% endif %}">
         {% if row.question_type == 'short_text' %}简短文本
         {% elif row.question_type == 'single_choice' %}单选题
         {% elif row.question_type == 'multi_choice' %}多选题
-        {% elif row.question_type == 'range' %}范围
+        {% elif row.question_type == 'integer' %}整数
         {% else %}{{ row.question_type }}
         {% endif %}
     </span>

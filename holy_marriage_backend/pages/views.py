@@ -108,12 +108,46 @@ class HomeView(LoginRequiredMixin, TemplateView):
                             # 如果字段不存在，使用空值
                             pass
                     
+                    # 获取期望条件配置
+                    from django.db import connection
+                    import json as json_module
+                    reference_ids = [str(ref.id) for ref in references]
+                    configs_dict = {}
+                    
+                    if reference_ids:
+                        try:
+                            with connection.cursor() as cursor:
+                                placeholders = ','.join(['%s'] * len(reference_ids))
+                                cursor.execute(f"""
+                                    SELECT expectation_reference_id, number_min, number_max, custom_options
+                                    FROM expectation_question_configs 
+                                    WHERE expectation_reference_id IN ({placeholders})
+                                """, reference_ids)
+                                for row in cursor.fetchall():
+                                    custom_options = None
+                                    if row[3]:
+                                        try:
+                                            custom_options = json_module.loads(row[3])
+                                        except:
+                                            custom_options = None
+                                    configs_dict[str(row[0])] = {
+                                        'number_min': row[1],
+                                        'number_max': row[2],
+                                        'custom_options': custom_options
+                                    }
+                        except Exception:
+                            # 如果表不存在或查询失败，忽略
+                            pass
+                    
                     # 构建问题列表（包含引用的原问题信息）
                     for ref in references:
                         if ref.referenced_question:
                             question = ref.referenced_question
                             q_id = question.id
                             en_data = english_data.get(q_id, {'prompt_en': '', 'placeholder_en': ''})
+                            
+                            # 获取期望条件配置
+                            expectation_config = configs_dict.get(str(ref.id), {})
                             
                             expectation_questions.append({
                                 'reference_id': str(ref.id),
@@ -128,6 +162,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
                                 'placeholder_en': en_data['placeholder_en'],
                                 'config': question.config,
                                 'is_active': question.is_active,
+                                'expectation_config': expectation_config,  # 期望条件配置
                             })
         except Exception as e:
             # 如果期望问卷不存在或查询出错，不影响主流程
@@ -149,8 +184,48 @@ class HomeView(LoginRequiredMixin, TemplateView):
         
         # 获取客户端数据（带Profile信息）并分页
         try:
+            # #region agent log
+            import json as json_module
+            import logging
+            logger = logging.getLogger(__name__)
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'A',
+                        'location': 'HomeView.get_context_data:clients_query_start',
+                        'message': 'Starting clients query',
+                        'data': {
+                            'membership_level': membership_level,
+                            'country': country,
+                            'city': city,
+                            'date_from': date_from,
+                            'date_to': date_to
+                        },
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
             # 获取所有客户端数据并应用筛选
             all_clients = Clients.objects.all()
+            
+            # #region agent log
+            try:
+                total_count_before_filter = all_clients.count()
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'A',
+                        'location': 'HomeView.get_context_data:before_filters',
+                        'message': 'Total clients before filters',
+                        'data': {'total_count': total_count_before_filter},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
             
             # 会员等级筛选
             if membership_level:
@@ -160,16 +235,57 @@ class HomeView(LoginRequiredMixin, TemplateView):
                     pass  # 如果转换失败，忽略该筛选条件
             
             # 国家/城市筛选需要通过 ClientProfiles
-            if country or city:
+            # 只有当country或city有实际值时才应用筛选（排除空字符串）
+            if (country and country.strip()) or (city and city.strip()):
+                # #region agent log
+                try:
+                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json_module.dumps({
+                            'sessionId': 'debug-session',
+                            'runId': 'run1',
+                            'hypothesisId': 'B',
+                            'location': 'HomeView.get_context_data:country_city_filter',
+                            'message': 'Applying country/city filter',
+                            'data': {'country': country, 'city': city},
+                            'timestamp': int(__import__('time').time() * 1000)
+                        }) + '\n')
+                except: pass
+                # #endregion
+                
                 # 获取符合条件的 profile 的 client_id
                 profiles_filter = ClientProfiles.objects.all()
-                if country:
-                    profiles_filter = profiles_filter.filter(country=country)
-                if city:
-                    profiles_filter = profiles_filter.filter(city__icontains=city)
+                if country and country.strip():
+                    profiles_filter = profiles_filter.filter(country=country.strip())
+                if city and city.strip():
+                    profiles_filter = profiles_filter.filter(city__icontains=city.strip())
                 
-                client_ids = profiles_filter.values_list('client_id', flat=True)
-                all_clients = all_clients.filter(id__in=client_ids)
+                # ClientProfiles的主键是client（OneToOneField），已明确指定db_column='client_id'
+                # 使用client字段获取client的ID（Django会自动使用db_column）
+                client_ids = profiles_filter.values_list('client', flat=True)
+                client_ids_list = list(client_ids)
+                
+                # #region agent log
+                try:
+                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json_module.dumps({
+                            'sessionId': 'debug-session',
+                            'runId': 'run1',
+                            'hypothesisId': 'B',
+                            'location': 'HomeView.get_context_data:after_profile_filter',
+                            'message': 'Client IDs from profile filter',
+                            'data': {'client_ids_count': len(client_ids_list), 'client_ids': [str(cid) for cid in client_ids_list[:5]]},
+                            'timestamp': int(__import__('time').time() * 1000)
+                        }) + '\n')
+                except: pass
+                # #endregion
+                
+                # 只有当有匹配的client_ids时才应用过滤
+                # 如果client_ids为空，说明没有匹配的profile，应该返回空结果
+                if client_ids_list:
+                    all_clients = all_clients.filter(id__in=client_ids_list)
+                else:
+                    # 如果没有匹配的profile，返回空查询集
+                    all_clients = all_clients.none()
             
             # 注册日期筛选
             if date_from:
@@ -189,65 +305,376 @@ class HomeView(LoginRequiredMixin, TemplateView):
             # 排序
             all_clients = all_clients.order_by('-created_at')
             
+            # #region agent log
+            try:
+                total_count_after_filters = all_clients.count()
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'A',
+                        'location': 'HomeView.get_context_data:after_filters',
+                        'message': 'Total clients after all filters',
+                        'data': {'total_count': total_count_after_filters},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
             # 创建分页器，每页10条
             paginator = Paginator(all_clients, 10)
             page = self.request.GET.get('page', 1)
             
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'C',
+                        'location': 'HomeView.get_context_data:before_pagination',
+                        'message': 'Before pagination',
+                        'data': {'page': page, 'total_pages': paginator.num_pages, 'total_count': paginator.count},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
             try:
                 clients_page = paginator.page(page)
-            except PageNotAnInteger:
+                # #region agent log
+                try:
+                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json_module.dumps({
+                            'sessionId': 'debug-session',
+                            'runId': 'run1',
+                            'hypothesisId': 'C',
+                            'location': 'HomeView.get_context_data:pagination_success',
+                            'message': 'Pagination successful',
+                            'data': {'page': page, 'clients_in_page': len(clients_page)},
+                            'timestamp': int(__import__('time').time() * 1000)
+                        }) + '\n')
+                except: pass
+                # #endregion
+            except PageNotAnInteger as e:
+                # #region agent log
+                try:
+                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json_module.dumps({
+                            'sessionId': 'debug-session',
+                            'runId': 'run1',
+                            'hypothesisId': 'C',
+                            'location': 'HomeView.get_context_data:pagination_page_not_integer',
+                            'message': 'PageNotAnInteger exception',
+                            'data': {'page': page, 'error': str(e)},
+                            'timestamp': int(__import__('time').time() * 1000)
+                        }) + '\n')
+                except: pass
+                # #endregion
                 clients_page = paginator.page(1)
-            except EmptyPage:
+            except EmptyPage as e:
+                # #region agent log
+                try:
+                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json_module.dumps({
+                            'sessionId': 'debug-session',
+                            'runId': 'run1',
+                            'hypothesisId': 'C',
+                            'location': 'HomeView.get_context_data:pagination_empty_page',
+                            'message': 'EmptyPage exception',
+                            'data': {'page': page, 'total_pages': paginator.num_pages, 'error': str(e)},
+                            'timestamp': int(__import__('time').time() * 1000)
+                        }) + '\n')
+                except: pass
+                # #endregion
                 clients_page = paginator.page(paginator.num_pages)
+            
+            # #region agent log
+            try:
+                page_client_count = len(clients_page) if clients_page else 0
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'C',
+                        'location': 'HomeView.get_context_data:after_pagination',
+                        'message': 'After pagination',
+                        'data': {'page_client_count': page_client_count},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
             
             # 批量获取当前页的 profile
             client_ids = [client.id for client in clients_page]
-            profiles_dict = {
-                profile.client_id: profile 
-                for profile in ClientProfiles.objects.filter(client_id__in=client_ids)
-            }
+            
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'D',
+                        'location': 'HomeView.get_context_data:before_profile_query',
+                        'message': 'Client IDs for profile query',
+                        'data': {'client_ids_count': len(client_ids), 'client_ids': [str(cid) for cid in client_ids[:5]]},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
+            # ClientProfiles的主键是client（OneToOneField），已明确指定db_column='client_id'
+            # 使用client字段查询（Django会自动使用db_column）
+            try:
+                profiles_queryset = ClientProfiles.objects.filter(client__in=client_ids)
+                profiles_dict = {
+                    profile.pk: profile  # profile.pk就是client_id（因为client是主键）
+                    for profile in profiles_queryset
+                }
+            except Exception as profile_error:
+                # #region agent log
+                try:
+                    import traceback
+                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json_module.dumps({
+                            'sessionId': 'debug-session',
+                            'runId': 'run1',
+                            'hypothesisId': 'D',
+                            'location': 'HomeView.get_context_data:profile_query_error',
+                            'message': 'Error querying ClientProfiles',
+                            'data': {
+                                'error_type': type(profile_error).__name__,
+                                'error_message': str(profile_error),
+                                'client_ids_count': len(client_ids),
+                                'error_trace': traceback.format_exc()[:500]
+                            },
+                            'timestamp': int(__import__('time').time() * 1000)
+                        }) + '\n')
+                except: pass
+                # #endregion
+                # 如果查询失败，使用空字典，客户列表仍然可以显示（只是没有profile信息）
+                profiles_dict = {}
+            
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'D',
+                        'location': 'HomeView.get_context_data:after_profile_query',
+                        'message': 'Profiles found',
+                        'data': {'profiles_count': len(profiles_dict)},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
             
             clients_list = []
-            for client in clients_page:
-                profile = profiles_dict.get(client.id)
-                
-                # 获取负责人信息（从 other_info 的 coordinator）
-                coordinator = None
-                if profile and profile.other_info:
-                    coordinator_id = profile.other_info.get('coordinator')
-                    if coordinator_id:
-                        # 获取负责人用户信息
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'E',
+                        'location': 'HomeView.get_context_data:before_building_list',
+                        'message': 'Before building clients_list',
+                        'data': {
+                            'clients_page_count': len(clients_page) if clients_page else 0,
+                            'profiles_dict_count': len(profiles_dict)
+                        },
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
+            for idx, client in enumerate(clients_page):
+                try:
+                    profile = profiles_dict.get(client.id)
+                    
+                    # #region agent log
+                    if idx < 2:  # 只记录前2个客户
                         try:
-                            from holy_marriage_backend.users.models import User
-                            coordinator_user = User.objects.filter(id=coordinator_id, is_active=True).first()
-                            if coordinator_user:
-                                coordinator = {
-                                    'id': coordinator_user.id,
-                                    'name': coordinator_user.name or coordinator_user.email,
-                                    'email': coordinator_user.email
-                                }
-                        except Exception:
-                            pass
-                
-                clients_list.append({
-                    'id': str(client.id),
-                    'name': client.get_full_name() or client.email or '未命名',
-                    'age': profile.age if profile else None,
-                    'gender': profile.gender if profile else None,
-                    'income': float(profile.income) if profile and profile.income else None,
-                    'country': profile.country if profile else None,
-                    'city': profile.city if profile else None,
-                    'membership_level': client.membership_level if hasattr(client, 'membership_level') else None,
-                    'coordinator': coordinator,
-                    'created_at': client.created_at,
-                })
+                            with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                                f.write(json_module.dumps({
+                                    'sessionId': 'debug-session',
+                                    'runId': 'run1',
+                                    'hypothesisId': 'E',
+                                    'location': 'HomeView.get_context_data:processing_client',
+                                    'message': 'Processing client',
+                                    'data': {
+                                        'client_id': str(client.id),
+                                        'client_name': (client.first_name or '') + ' ' + (client.last_name or '') if (client.first_name or client.last_name) else None,
+                                        'client_email': client.email,
+                                        'profile_found': profile is not None
+                                    },
+                                    'timestamp': int(__import__('time').time() * 1000)
+                                }) + '\n')
+                        except: pass
+                    # #endregion
+                    
+                    # 获取负责人信息（从 other_info 的 coordinator）
+                    coordinator = None
+                    if profile and profile.other_info:
+                        coordinator_id = profile.other_info.get('coordinator')
+                        if coordinator_id:
+                            # 获取负责人用户信息
+                            try:
+                                from holy_marriage_backend.users.models import User
+                                coordinator_user = User.objects.filter(id=coordinator_id, is_active=True).first()
+                                if coordinator_user:
+                                    coordinator = {
+                                        'id': coordinator_user.id,
+                                        'name': coordinator_user.name or coordinator_user.email,
+                                        'email': coordinator_user.email
+                                    }
+                            except Exception as coord_error:
+                                # #region agent log
+                                try:
+                                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                                        f.write(json_module.dumps({
+                                            'sessionId': 'debug-session',
+                                            'runId': 'run1',
+                                            'hypothesisId': 'E',
+                                            'location': 'HomeView.get_context_data:coordinator_error',
+                                            'message': 'Error getting coordinator',
+                                            'data': {'error': str(coord_error)},
+                                            'timestamp': int(__import__('time').time() * 1000)
+                                        }) + '\n')
+                                except: pass
+                                # #endregion
+                                pass
+                    
+                    # 获取客户名称：优先使用 first_name + last_name，否则使用 email
+                    client_name = None
+                    if client.first_name or client.last_name:
+                        client_name = f"{client.first_name or ''} {client.last_name or ''}".strip()
+                    if not client_name:
+                        client_name = client.email or '未命名'
+                    
+                    clients_list.append({
+                        'id': str(client.id),
+                        'name': client_name,
+                        'age': profile.age if profile else None,
+                        'gender': profile.gender if profile else None,
+                        'income': float(profile.income) if profile and profile.income else None,
+                        'country': profile.country if profile else None,
+                        'city': profile.city if profile else None,
+                        'membership_level': client.membership_level if hasattr(client, 'membership_level') else None,
+                        'coordinator': coordinator,
+                        'created_at': client.created_at,
+                    })
+                except Exception as client_error:
+                    # #region agent log
+                    try:
+                        import traceback
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'E',
+                                'location': 'HomeView.get_context_data:client_processing_error',
+                                'message': 'Error processing client',
+                                'data': {
+                                    'client_id': str(client.id) if hasattr(client, 'id') else 'unknown',
+                                    'error': str(client_error),
+                                    'error_trace': traceback.format_exc()[:500]
+                                },
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+                    continue  # 跳过有问题的客户，继续处理下一个
+            
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'E',
+                        'location': 'HomeView.get_context_data:clients_list_built',
+                        'message': 'Clients list built',
+                        'data': {'clients_list_count': len(clients_list)},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'E',
+                        'location': 'HomeView.get_context_data:before_setting_context',
+                        'message': 'Before setting context',
+                        'data': {
+                            'clients_list_count': len(clients_list),
+                            'clients_page_exists': clients_page is not None,
+                            'clients_page_count': len(clients_page) if clients_page else 0
+                        },
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
             
             context['clients'] = clients_list
             context['clients_page'] = clients_page  # 分页对象
             
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'E',
+                        'location': 'HomeView.get_context_data:after_setting_clients',
+                        'message': 'After setting clients in context',
+                        'data': {
+                            'context_clients_count': len(context.get('clients', [])),
+                            'context_clients_page_exists': context.get('clients_page') is not None
+                        },
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
             # 获取所有国家列表（用于筛选下拉框）
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'G',
+                        'location': 'HomeView.get_context_data:before_countries_query',
+                        'message': 'Before countries query',
+                        'data': {},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
             countries = ClientProfiles.objects.exclude(country__isnull=True).exclude(country='').values_list('country', flat=True).distinct().order_by('country')
             context['countries'] = list(countries)
+            
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'G',
+                        'location': 'HomeView.get_context_data:after_countries_query',
+                        'message': 'After countries query',
+                        'data': {'countries_count': len(context.get('countries', []))},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
             
             # 获取所有用户列表（用于选择负责人）
             from holy_marriage_backend.users.models import User
@@ -284,6 +711,27 @@ class HomeView(LoginRequiredMixin, TemplateView):
             context['filter_query_string'] = '&'.join(filter_params)
             
         except Exception as e:
+            # #region agent log
+            try:
+                import traceback
+                error_trace = traceback.format_exc()
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'F',
+                        'location': 'HomeView.get_context_data:exception',
+                        'message': 'Exception in clients query',
+                        'data': {
+                            'error_type': type(e).__name__,
+                            'error_message': str(e),
+                            'error_trace': error_trace[:500]
+                        },
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
             # 如果出错，至少提供空列表
             context['clients'] = []
             context['clients_page'] = None
@@ -355,7 +803,8 @@ class HomeView(LoginRequiredMixin, TemplateView):
                     
                     my_clients_list.append({
                         'id': str(client.id),
-                        'name': client.get_full_name() or client.email or '未命名',
+                        # 获取客户名称：优先使用 first_name + last_name，否则使用 email
+                        'name': (f"{client.first_name or ''} {client.last_name or ''}".strip() if (client.first_name or client.last_name) else None) or client.email or '未命名',
                         'avatar_url': avatar_url,
                     })
             context['my_clients'] = my_clients_list
@@ -761,30 +1210,213 @@ class QuestionAPIView(LoginRequiredMixin, View):
     
     def post(self, request):
         """创建新问题"""
+        # #region agent log
+        import json as json_module
+        import logging
+        try:
+            with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                f.write(json_module.dumps({
+                    'sessionId': 'debug-session',
+                    'runId': 'run1',
+                    'hypothesisId': 'F',
+                    'location': 'QuestionAPIView.post:entry',
+                    'message': 'POST request received',
+                    'data': {},
+                    'timestamp': int(__import__('time').time() * 1000)
+                }) + '\n')
+        except: pass
+        # #endregion
+        
         try:
             data = json.loads(request.body)
+            
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'F',
+                        'location': 'QuestionAPIView.post:data_parsed',
+                        'message': 'Request data parsed',
+                        'data': {'question_type': data.get('question_type'), 'has_config': 'config' in data, 'config': data.get('config')},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
             
             # 验证必需字段
             required_fields = ['questionnaire', 'section', 'prompt', 'prompt_en', 'question_type', 'order_index']
             for field in required_fields:
-                if field not in data or not data.get(field):
+                if field not in data:
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'F',
+                                'location': 'QuestionAPIView.post:missing_field',
+                                'message': 'Missing required field',
+                                'data': {'field': field, 'data_keys': list(data.keys())},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
                     return JsonResponse({'error': f'缺少必需字段: {field}'}, status=400)
+                # 对于字符串字段，检查是否为空字符串
+                if field in ['prompt', 'prompt_en'] and not data.get(field):
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'F',
+                                'location': 'QuestionAPIView.post:empty_field',
+                                'message': 'Empty required field',
+                                'data': {'field': field},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+                    return JsonResponse({'error': f'字段 {field} 不能为空'}, status=400)
             
             # 验证配置数据
             question_type = data.get('question_type')
             config = data.get('config', {})
             
-            if question_type == 'range':
-                # 验证范围配置
-                if not isinstance(config, dict) or not config.get('min') or not config.get('max'):
-                    return JsonResponse({'error': '范围类型必须提供最小值和最大值'}, status=400)
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'F',
+                        'location': 'QuestionAPIView.post:before_config_validation',
+                        'message': 'Before config validation',
+                        'data': {'question_type': question_type, 'config': config, 'config_type': type(config).__name__},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
+            if question_type == 'integer':
+                # #region agent log
                 try:
-                    min_val = float(config['min'])
-                    max_val = float(config['max'])
+                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json_module.dumps({
+                            'sessionId': 'debug-session',
+                            'runId': 'run1',
+                            'hypothesisId': 'F',
+                            'location': 'QuestionAPIView.post:integer_validation_start',
+                            'message': 'Starting integer validation',
+                            'data': {'config': config, 'is_dict': isinstance(config, dict), 'has_min': 'min' in config, 'has_max': 'max' in config},
+                            'timestamp': int(__import__('time').time() * 1000)
+                        }) + '\n')
+                except: pass
+                # #endregion
+                
+                # 验证整数配置
+                if not isinstance(config, dict):
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'F',
+                                'location': 'QuestionAPIView.post:integer_not_dict',
+                                'message': 'Config is not a dict',
+                                'data': {'config': config, 'config_type': type(config).__name__},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+                    return JsonResponse({'error': '整数类型的config必须是对象'}, status=400)
+                if 'min' not in config or 'max' not in config:
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'F',
+                                'location': 'QuestionAPIView.post:integer_missing_minmax',
+                                'message': 'Missing min or max in config',
+                                'data': {'config': config, 'has_min': 'min' in config, 'has_max': 'max' in config},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+                    return JsonResponse({'error': '整数类型必须提供最小值和最大值'}, status=400)
+                if config.get('min') is None or config.get('max') is None:
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'F',
+                                'location': 'QuestionAPIView.post:integer_null_minmax',
+                                'message': 'Min or max is None',
+                                'data': {'min': config.get('min'), 'max': config.get('max')},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+                    return JsonResponse({'error': '最小值和最大值不能为空'}, status=400)
+                try:
+                    min_val = int(config['min'])
+                    max_val = int(config['max'])
+                    
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'F',
+                                'location': 'QuestionAPIView.post:integer_parsed',
+                                'message': 'Integer values parsed',
+                                'data': {'min_val': min_val, 'max_val': max_val, 'min_raw': config['min'], 'max_raw': config['max']},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+                    
                     if min_val >= max_val:
+                        # #region agent log
+                        try:
+                            with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                                f.write(json_module.dumps({
+                                    'sessionId': 'debug-session',
+                                    'runId': 'run1',
+                                    'hypothesisId': 'F',
+                                    'location': 'QuestionAPIView.post:integer_min_ge_max',
+                                    'message': 'Min >= Max',
+                                    'data': {'min_val': min_val, 'max_val': max_val},
+                                    'timestamp': int(__import__('time').time() * 1000)
+                                }) + '\n')
+                        except: pass
+                        # #endregion
                         return JsonResponse({'error': '最小值必须小于最大值'}, status=400)
-                except (ValueError, TypeError):
-                    return JsonResponse({'error': '最小值和最大值必须是有效数字'}, status=400)
+                except (ValueError, TypeError) as e:
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'F',
+                                'location': 'QuestionAPIView.post:integer_parse_error',
+                                'message': 'Error parsing integers',
+                                'data': {'error': str(e), 'min': config.get('min'), 'max': config.get('max')},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+                    return JsonResponse({'error': f'最小值和最大值必须是有效整数: {str(e)}'}, status=400)
             elif question_type in ['single_choice', 'multi_choice']:
                 # 验证选项配置
                 if not isinstance(config, dict) or not config.get('options') or len(config['options']) == 0:
@@ -894,16 +1526,17 @@ class QuestionAPIView(LoginRequiredMixin, View):
             question_type = data.get('question_type')
             config = data.get('config', {})
             
-            if question_type == 'range':
+            if question_type == 'integer':
+                # 验证整数配置
                 if not isinstance(config, dict) or not config.get('min') or not config.get('max'):
-                    return JsonResponse({'error': '范围类型必须提供最小值和最大值'}, status=400)
+                    return JsonResponse({'error': '整数类型必须提供最小值和最大值'}, status=400)
                 try:
-                    min_val = float(config['min'])
-                    max_val = float(config['max'])
+                    min_val = int(config['min'])
+                    max_val = int(config['max'])
                     if min_val >= max_val:
                         return JsonResponse({'error': '最小值必须小于最大值'}, status=400)
                 except (ValueError, TypeError):
-                    return JsonResponse({'error': '最小值和最大值必须是有效数字'}, status=400)
+                    return JsonResponse({'error': '最小值和最大值必须是有效整数'}, status=400)
             elif question_type in ['single_choice', 'multi_choice']:
                 if not isinstance(config, dict) or not config.get('options') or len(config['options']) == 0:
                     return JsonResponse({'error': '选择题必须至少提供一个选项'}, status=400)
@@ -1069,7 +1702,8 @@ class ClientCoordinatorAPIView(LoginRequiredMixin, View):
                 return JsonResponse({'error': '负责人用户不存在或已停用'}, status=400)
             
             # 获取或创建 ClientProfile
-            profile = ClientProfiles.objects.filter(client_id=client_id).first()
+            # ClientProfiles的主键是client（OneToOneField），已明确指定db_column='client_id'
+            profile = ClientProfiles.objects.filter(client=client_id).first()
             
             if not profile:
                 return JsonResponse({'error': '客户资料不存在'}, status=404)
@@ -1147,7 +1781,8 @@ class ClientCoordinatorAPIView(LoginRequiredMixin, View):
                 return JsonResponse({'error': '客户不存在'}, status=404)
             
             # 获取 ClientProfile
-            profile = ClientProfiles.objects.filter(client_id=client_id).first()
+            # ClientProfiles的主键是client（OneToOneField），已明确指定db_column='client_id'
+            profile = ClientProfiles.objects.filter(client=client_id).first()
             if not profile:
                 return JsonResponse({'error': '客户资料不存在'}, status=404)
             
@@ -1227,7 +1862,8 @@ class ExportClientsExcelView(LoginRequiredMixin, View):
             if city:
                 profiles_filter = profiles_filter.filter(city__icontains=city)
             
-            client_ids = profiles_filter.values_list('client_id', flat=True)
+            # ClientProfiles的主键是client（OneToOneField），已明确指定db_column='client_id'
+            client_ids = profiles_filter.values_list('client', flat=True)
             all_clients = all_clients.filter(id__in=client_ids)
         
         # 注册日期筛选
@@ -1251,8 +1887,8 @@ class ExportClientsExcelView(LoginRequiredMixin, View):
         # 批量获取所有 profile
         client_ids = [client.id for client in all_clients]
         profiles_dict = {
-            profile.client_id: profile 
-            for profile in ClientProfiles.objects.filter(client_id__in=client_ids)
+            profile.pk: profile 
+            for profile in ClientProfiles.objects.filter(client__in=client_ids)
         }
         
         # 创建Excel工作簿
@@ -1300,8 +1936,15 @@ class ExportClientsExcelView(LoginRequiredMixin, View):
             if client.membership_level:
                 membership_display = membership_level_map.get(client.membership_level, '')
             
+            # 获取客户名称：优先使用 first_name + last_name，否则使用 email
+            client_name = None
+            if client.first_name or client.last_name:
+                client_name = f"{client.first_name or ''} {client.last_name or ''}".strip()
+            if not client_name:
+                client_name = client.email or '未命名'
+            
             # 写入行数据
-            ws.cell(row=row_num, column=1, value=client.get_full_name() or client.email or '未命名')
+            ws.cell(row=row_num, column=1, value=client_name)
             ws.cell(row=row_num, column=2, value=profile.age if profile else None)
             ws.cell(row=row_num, column=3, value=gender_display)
             ws.cell(row=row_num, column=4, value=float(profile.income) if profile and profile.income else None)
@@ -1414,7 +2057,8 @@ class SendEmailAPIView(LoginRequiredMixin, View):
                     if city:
                         profiles_filter = profiles_filter.filter(city__icontains=city)
                     
-                    client_ids = profiles_filter.values_list('client_id', flat=True)
+                    # ClientProfiles的主键是client（OneToOneField），已明确指定db_column='client_id'
+                    client_ids = profiles_filter.values_list('client', flat=True)
                     clients_query = clients_query.filter(id__in=client_ids)
                 
                 # 注册日期筛选
@@ -1540,7 +2184,8 @@ class GetFilteredClientsAPIView(LoginRequiredMixin, View):
                     if city:
                         profiles_filter = profiles_filter.filter(city__icontains=city)
                     
-                    client_ids = profiles_filter.values_list('client_id', flat=True)
+                    # ClientProfiles的主键是client（OneToOneField），已明确指定db_column='client_id'
+                    client_ids = profiles_filter.values_list('client', flat=True)
                     clients_query = clients_query.filter(id__in=client_ids)
                 
                 if date_from:
@@ -1562,21 +2207,25 @@ class GetFilteredClientsAPIView(LoginRequiredMixin, View):
             
             # 批量获取profile信息
             client_ids = [c['id'] for c in clients]
+            # ClientProfiles的主键是client（OneToOneField），已明确指定db_column='client_id'
             profiles_dict = {
-                profile.client_id: profile 
-                for profile in ClientProfiles.objects.filter(client_id__in=client_ids)
+                profile.pk: profile 
+                for profile in ClientProfiles.objects.filter(client__in=client_ids)
             }
             
             clients_list = []
             for client in clients:
                 profile = profiles_dict.get(client['id'])
-                # 构建全名
-                first_name = client.get('first_name') or ''
-                last_name = client.get('last_name') or ''
-                full_name = f"{first_name} {last_name}".strip() if (first_name or last_name) else None
+                # 获取客户名称：优先使用 first_name + last_name，否则使用 email
+                client_name = None
+                if client.get('first_name') or client.get('last_name'):
+                    client_name = f"{client.get('first_name') or ''} {client.get('last_name') or ''}".strip()
+                if not client_name:
+                    client_name = client.get('email') or '未命名'
+                
                 clients_list.append({
                     'id': str(client['id']),
-                    'name': full_name or client['email'] or '未命名',
+                    'name': client_name,
                     'email': client['email'],
                     'country': profile.country if profile else None,
                     'city': profile.city if profile else None,
@@ -1615,6 +2264,33 @@ class ExpectationQuestionsManagementView(LoginRequiredMixin, TemplateView):
                 expectation_section_id=section_id
             ).select_related('referenced_question').order_by('order_index')
             
+            # 获取所有引用的配置
+            from django.db import connection
+            import json as json_module
+            reference_ids = [str(ref.id) for ref in references]
+            configs_dict = {}
+            
+            if reference_ids:
+                with connection.cursor() as cursor:
+                    placeholders = ','.join(['%s'] * len(reference_ids))
+                    cursor.execute(f"""
+                        SELECT expectation_reference_id, number_min, number_max, custom_options
+                        FROM expectation_question_configs 
+                        WHERE expectation_reference_id IN ({placeholders})
+                    """, reference_ids)
+                    for row in cursor.fetchall():
+                        custom_options = None
+                        if row[3]:
+                            try:
+                                custom_options = json_module.loads(row[3])
+                            except:
+                                custom_options = None
+                        configs_dict[str(row[0])] = {
+                            'number_min': row[1],
+                            'number_max': row[2],
+                            'custom_options': custom_options
+                        }
+            
             # 构建问题列表（包含引用的原问题信息）
             questions_list = []
             for ref in references:
@@ -1626,6 +2302,9 @@ class ExpectationQuestionsManagementView(LoginRequiredMixin, TemplateView):
                         if question.question_type in ['single_choice', 'multi_choice']:
                             options = question.config.get('options', [])
                             options_count = len(options) if isinstance(options, list) else 0
+                    
+                    # 获取期望条件配置
+                    expectation_config = configs_dict.get(str(ref.id), {})
                     
                     questions_list.append({
                         'id': str(ref.id),  # 引用ID
@@ -1641,6 +2320,7 @@ class ExpectationQuestionsManagementView(LoginRequiredMixin, TemplateView):
                         'config': question.config,
                         'is_active': question.is_active,
                         'options_count': options_count,
+                        'expectation_config': expectation_config,  # 期望条件配置
                         'data_attrs': f'data-reference-id="{ref.id}" data-question-id="{question.id}"',
                     })
             
@@ -1707,6 +2387,33 @@ class ExpectationQuestionAPIView(LoginRequiredMixin, View):
                 except Exception:
                     pass
                 
+                # 获取期望条件配置
+                expectation_config = None
+                try:
+                    from django.db import connection
+                    import json as json_module
+                    with connection.cursor() as cursor:
+                        cursor.execute("""
+                            SELECT number_min, number_max, custom_options
+                            FROM expectation_question_configs 
+                            WHERE expectation_reference_id = %s
+                        """, [reference_id])
+                        row = cursor.fetchone()
+                        if row:
+                            custom_options = None
+                            if row[2]:
+                                try:
+                                    custom_options = json_module.loads(row[2])
+                                except:
+                                    custom_options = None
+                            expectation_config = {
+                                'number_min': row[0],
+                                'number_max': row[1],
+                                'custom_options': custom_options
+                            }
+                except Exception:
+                    pass
+                
                 return JsonResponse({
                     'reference_id': str(ref.id),
                     'question_id': str(question.id),
@@ -1720,6 +2427,7 @@ class ExpectationQuestionAPIView(LoginRequiredMixin, View):
                     'placeholder_en': placeholder_en,
                     'config': question.config,
                     'is_active': question.is_active,
+                    'expectation_config': expectation_config,
                 })
             else:
                 # 获取引用列表（按section过滤）
@@ -1937,6 +2645,343 @@ class ExpectationQuestionAPIView(LoginRequiredMixin, View):
         except ExpectationQuestionReference.DoesNotExist:
             return JsonResponse({'error': '引用不存在'}, status=404)
         except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+
+
+class ExpectationQuestionConfigAPIView(LoginRequiredMixin, View):
+    """期望问卷问题配置 API 视图 - 管理期望条件的配置（数字范围或自定义选项）"""
+    
+    def post(self, request, reference_id):
+        """创建或更新期望条件配置"""
+        try:
+            data = json.loads(request.body)
+            
+            # 验证引用是否存在
+            try:
+                ref = ExpectationQuestionReference.objects.get(id=reference_id)
+            except ExpectationQuestionReference.DoesNotExist:
+                return JsonResponse({'error': '期望条件引用不存在'}, status=404)
+            
+            # 获取问题类型
+            question = ref.referenced_question
+            question_type = question.question_type
+            
+            # 验证和准备配置数据
+            number_min = data.get('number_min')
+            number_max = data.get('number_max')
+            custom_options = data.get('custom_options')
+            
+            # 验证数字类型配置
+            if question_type == 'integer':
+                if number_min is None or number_max is None:
+                    return JsonResponse({'error': '整数类型必须提供最小值和最大值'}, status=400)
+                try:
+                    number_min = int(number_min)
+                    number_max = int(number_max)
+                    if number_min >= number_max:
+                        return JsonResponse({'error': '最小值必须小于最大值'}, status=400)
+                except (ValueError, TypeError):
+                    return JsonResponse({'error': '最小值和最大值必须是有效整数'}, status=400)
+            else:
+                # 非整数类型不应该有数字配置
+                number_min = None
+                number_max = None
+            
+            # 验证选择题自定义选项
+            if question_type in ['single_choice', 'multi_choice']:
+                if custom_options:
+                    if not isinstance(custom_options, list):
+                        return JsonResponse({'error': '自定义选项必须是数组'}, status=400)
+                    for idx, option in enumerate(custom_options):
+                        if not isinstance(option, dict):
+                            return JsonResponse({'error': f'自定义选项 {idx + 1} 必须是对象'}, status=400)
+                        if not option.get('label') or not option.get('label_en'):
+                            return JsonResponse({'error': f'自定义选项 {idx + 1}：中英文都必须填写'}, status=400)
+            else:
+                # 非选择题不应该有自定义选项
+                custom_options = None
+            
+            # 使用 raw SQL 创建或更新配置
+            from django.db import connection
+            import uuid as uuid_module
+            import json as json_module
+            
+            with connection.cursor() as cursor:
+                # 检查配置是否已存在
+                cursor.execute("""
+                    SELECT id FROM expectation_question_configs 
+                    WHERE expectation_reference_id = %s
+                """, [reference_id])
+                existing = cursor.fetchone()
+                
+                if existing:
+                    # 更新现有配置
+                    cursor.execute("""
+                        UPDATE expectation_question_configs 
+                        SET number_min = %s, number_max = %s, custom_options = %s, updated_at = %s
+                        WHERE expectation_reference_id = %s
+                    """, [
+                        number_min,
+                        number_max,
+                        json_module.dumps(custom_options) if custom_options else None,
+                        datetime.now(),
+                        reference_id
+                    ])
+                    config_id = existing[0]
+                else:
+                    # 创建新配置
+                    config_id = uuid_module.uuid4()
+                    cursor.execute("""
+                        INSERT INTO expectation_question_configs 
+                        (id, expectation_reference_id, number_min, number_max, custom_options, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """, [
+                        config_id,
+                        reference_id,
+                        number_min,
+                        number_max,
+                        json_module.dumps(custom_options) if custom_options else None,
+                        datetime.now(),
+                        datetime.now()
+                    ])
+            
+            return JsonResponse({
+                'config_id': str(config_id),
+                'message': '期望条件配置保存成功'
+            }, status=201 if not existing else 200)
+            
+        except ExpectationQuestionReference.DoesNotExist:
+            return JsonResponse({'error': '期望条件引用不存在'}, status=404)
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=400)
+    
+    def get(self, request, reference_id):
+        """获取期望条件配置"""
+        try:
+            from django.db import connection
+            import json as json_module
+            
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    SELECT id, number_min, number_max, custom_options, created_at, updated_at
+                    FROM expectation_question_configs 
+                    WHERE expectation_reference_id = %s
+                """, [reference_id])
+                row = cursor.fetchone()
+                
+                if not row:
+                    return JsonResponse({'error': '配置不存在'}, status=404)
+                
+                custom_options = None
+                if row[3]:
+                    try:
+                        custom_options = json_module.loads(row[3])
+                    except:
+                        custom_options = None
+                
+                return JsonResponse({
+                    'config_id': str(row[0]),
+                    'number_min': row[1],
+                    'number_max': row[2],
+                    'custom_options': custom_options,
+                    'created_at': row[4].isoformat() if row[4] else None,
+                    'updated_at': row[5].isoformat() if row[5] else None,
+                })
+                
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+
+
+class QuestionOptionsAPIView(LoginRequiredMixin, View):
+    """获取问题的选项列表 API"""
+    
+    def get(self, request, question_id):
+        """获取指定问题的所有选项"""
+        # #region agent log
+        import json as json_module
+        import logging
+        logger = logging.getLogger(__name__)
+        try:
+            with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                f.write(json_module.dumps({
+                    'sessionId': 'debug-session',
+                    'runId': 'run1',
+                    'hypothesisId': 'A',
+                    'location': 'QuestionOptionsAPIView.get:entry',
+                    'message': 'API called to get question options',
+                    'data': {'question_id': str(question_id)},
+                    'timestamp': int(__import__('time').time() * 1000)
+                }) + '\n')
+        except: pass
+        # #endregion
+        
+        try:
+            from holy_marriage_backend.business.models import QuestionOptions, Questions
+            
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'A',
+                        'location': 'QuestionOptionsAPIView.get:before_query',
+                        'message': 'About to query QuestionOptions',
+                        'data': {'question_id': str(question_id)},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
+            # 获取问题的所有选项（从question_options表）
+            options = QuestionOptions.objects.filter(
+                question_id=question_id,
+                is_active=True
+            ).order_by('order_index')
+            
+            # #region agent log
+            try:
+                options_count = options.count()
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'A',
+                        'location': 'QuestionOptionsAPIView.get:after_query',
+                        'message': 'Query result from question_options table',
+                        'data': {'question_id': str(question_id), 'options_count': options_count},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
+            options_data = []
+            for option in options:
+                options_data.append({
+                    'id': str(option.id),
+                    'label': option.label,
+                    'label_en': option.label_en or '',
+                    'value': option.value,
+                    'order_index': option.order_index
+                })
+            
+            # 如果question_options表中没有选项，尝试从问题的config中获取
+            if len(options_data) == 0:
+                # #region agent log
+                try:
+                    with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json_module.dumps({
+                            'sessionId': 'debug-session',
+                            'runId': 'run1',
+                            'hypothesisId': 'B',
+                            'location': 'QuestionOptionsAPIView.get:fallback_to_config',
+                            'message': 'No options in question_options table, trying config',
+                            'data': {'question_id': str(question_id)},
+                            'timestamp': int(__import__('time').time() * 1000)
+                        }) + '\n')
+                except: pass
+                # #endregion
+                
+                try:
+                    question = Questions.objects.get(id=question_id)
+                    if question.config and isinstance(question.config, dict):
+                        config_options = question.config.get('options', [])
+                        # #region agent log
+                        try:
+                            with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                                f.write(json_module.dumps({
+                                    'sessionId': 'debug-session',
+                                    'runId': 'run1',
+                                    'hypothesisId': 'B',
+                                    'location': 'QuestionOptionsAPIView.get:config_options_found',
+                                    'message': 'Found options in question config',
+                                    'data': {'question_id': str(question_id), 'config_options_count': len(config_options) if isinstance(config_options, list) else 0},
+                                    'timestamp': int(__import__('time').time() * 1000)
+                                }) + '\n')
+                        except: pass
+                        # #endregion
+                        
+                        if isinstance(config_options, list) and len(config_options) > 0:
+                            # 从config中提取选项（生成临时ID）
+                            import uuid as uuid_module
+                            for idx, opt in enumerate(config_options):
+                                if isinstance(opt, dict):
+                                    # 使用索引生成临时ID（因为config中没有真实ID）
+                                    temp_id = f"config_option_{idx}_{uuid_module.uuid4().hex[:8]}"
+                                    options_data.append({
+                                        'id': temp_id,
+                                        'label': opt.get('label', ''),
+                                        'label_en': opt.get('label_en', ''),
+                                        'value': opt.get('value', ''),
+                                        'order_index': idx
+                                    })
+                except Questions.DoesNotExist:
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'C',
+                                'location': 'QuestionOptionsAPIView.get:question_not_found',
+                                'message': 'Question does not exist',
+                                'data': {'question_id': str(question_id)},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+                    return JsonResponse({'error': '问题不存在'}, status=404)
+                except Exception as e:
+                    # #region agent log
+                    try:
+                        with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                            f.write(json_module.dumps({
+                                'sessionId': 'debug-session',
+                                'runId': 'run1',
+                                'hypothesisId': 'B',
+                                'location': 'QuestionOptionsAPIView.get:config_error',
+                                'message': 'Error reading config',
+                                'data': {'question_id': str(question_id), 'error': str(e)},
+                                'timestamp': int(__import__('time').time() * 1000)
+                            }) + '\n')
+                    except: pass
+                    # #endregion
+            
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'A',
+                        'location': 'QuestionOptionsAPIView.get:return',
+                        'message': 'Returning options data',
+                        'data': {'question_id': str(question_id), 'options_count': len(options_data)},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
+            
+            return JsonResponse({
+                'success': True,
+                'options': options_data
+            })
+            
+        except Exception as e:
+            # #region agent log
+            try:
+                with open(r'c:\MuyangLiMaterials\MuyangLiMaterials\holybird\holy_marriage_backend\holy_marriage_backend\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                    f.write(json_module.dumps({
+                        'sessionId': 'debug-session',
+                        'runId': 'run1',
+                        'hypothesisId': 'E',
+                        'location': 'QuestionOptionsAPIView.get:exception',
+                        'message': 'Exception occurred',
+                        'data': {'question_id': str(question_id), 'error': str(e)},
+                        'timestamp': int(__import__('time').time() * 1000)
+                    }) + '\n')
+            except: pass
+            # #endregion
             return JsonResponse({'error': str(e)}, status=500)
 
 

@@ -68,6 +68,113 @@
     </div>
 </div>
 
+<!-- 期望条件配置模态框（选择问题后配置） -->
+<div class="modal fade" id="expectationConfigModal" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="background-color: #2d3748; border: 1px solid #4a5568;">
+            <div class="modal-header" style="border-bottom: 1px solid #4a5568;">
+                <h5 class="modal-title" style="color: #e0e0e0;">
+                    <i class="fas fa-cog me-2"></i>配置期望条件
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="color: #e0e0e0;">
+                <form id="expectationConfigForm">
+                    {% csrf_token %}
+                    <input type="hidden" id="configQuestionId" value="">
+                    <input type="hidden" id="configQuestionType" value="">
+                    
+                    <!-- 问题信息（只读） -->
+                    <div class="mb-3">
+                        <label class="form-label">问题</label>
+                        <div class="p-3 rounded" style="background-color: #1a202c; border: 1px solid #4a5568;">
+                            <div id="configQuestionInfo"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- 数字类型配置 -->
+                    <div id="numberConfigSection" style="display: none;">
+                        <div class="mb-3">
+                            <label class="form-label">期望数字范围 *</label>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <label class="form-label small">最小值</label>
+                                    <input type="number" class="form-control" id="expectationNumberMin" step="1" 
+                                           style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small">最大值</label>
+                                    <input type="number" class="form-control" id="expectationNumberMax" step="1" 
+                                           style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                                </div>
+                            </div>
+                            <small class="form-text" style="color: #a0aec0;">例如：年龄20-30，表示期望匹配年龄在20-30之间的人</small>
+                        </div>
+                    </div>
+                    
+                    <!-- 选择题自定义选项配置 -->
+                    <div id="choiceConfigSection" style="display: none;">
+                        <div class="mb-3">
+                            <label class="form-label">自定义选项</label>
+                            <div id="customOptionsContainer"></div>
+                            <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="addCustomOption()">
+                                <i class="fas fa-plus me-1"></i>添加自定义选项
+                            </button>
+                            <small class="form-text d-block mt-2" style="color: #a0aec0;">
+                                可以创建自定义选项（如"高中及以上"），覆盖多个原选项（如高中、专科、本科、研究生）
+                            </small>
+                        </div>
+                    </div>
+                    
+                    <!-- 其他类型提示 -->
+                    <div id="otherTypeSection" style="display: none;">
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle me-2"></i>
+                            此类型的问题无需额外配置，将直接使用原问题的选项或格式。
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid #4a5568;">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveExpectationConfig()">
+                    <i class="fas fa-save me-1"></i>保存
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 选择原选项模态框 -->
+<div class="modal fade" id="selectOriginalOptionsModal" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="background-color: #2d3748; border: 1px solid #4a5568;">
+            <div class="modal-header" style="border-bottom: 1px solid #4a5568;">
+                <h5 class="modal-title" style="color: #e0e0e0;">
+                    <i class="fas fa-check-square me-2"></i>选择要覆盖的原选项
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="color: #e0e0e0; max-height: 60vh; overflow-y: auto;">
+                <div id="originalOptionsContainer">
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">加载中...</span>
+                        </div>
+                        <p class="mt-2" style="color: #a0aec0;">正在加载选项...</p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid #4a5568;">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="confirmSelectedOptions()">
+                    <i class="fas fa-check me-1"></i>确认选择
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- 编辑引用模态框（更换引用的原问题或调整顺序） -->
 <div class="modal fade" id="editReferenceModal" tabindex="-1" style="background: rgba(0,0,0,0.5);">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -104,6 +211,13 @@
                         <input type="number" class="form-control" id="editOrderIndex" min="1" 
                                style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
                     </div>
+                    
+                    <!-- 配置期望条件按钮 -->
+                    <div class="mb-3">
+                        <button type="button" class="btn btn-outline-info w-100" onclick="editExpectationConfig()">
+                            <i class="fas fa-cog me-1"></i>配置期望条件
+                        </button>
+                    </div>
                 </form>
             </div>
             <div class="modal-footer" style="border-top: 1px solid #4a5568;">
@@ -118,8 +232,8 @@
 
 <script>
 const sectionId = '{{ section.id }}';
-const apiUrl = '/business/api/business/expectation-questions/';
-const availableQuestionsUrl = '/business/api/business/available-questions/';
+const apiUrl = '/api/business/expectation-questions/';
+const availableQuestionsUrl = '/api/business/available-questions/';
 let selectedQuestionId = null;
 let isEditMode = false;
 let currentReferenceId = null;
@@ -277,7 +391,8 @@ function getQuestionTypeLabel(type) {
         'short_text': '文本',
         'single_choice': '单选',
         'multi_choice': '多选',
-        'range': '范围'
+        'range': '范围',
+        'integer': '整数'
     };
     return labels[type] || type;
 }
@@ -288,7 +403,8 @@ function getQuestionTypeBadgeClass(type) {
         'short_text': 'bg-info',
         'single_choice': 'bg-primary',
         'multi_choice': 'bg-success',
-        'range': 'bg-warning'
+        'range': 'bg-warning',
+        'integer': 'bg-danger'
     };
     return classes[type] || 'bg-secondary';
 }
@@ -325,9 +441,9 @@ function selectQuestion(questionId, element) {
         // 重新显示编辑模态框
         new bootstrap.Modal(document.getElementById('editReferenceModal')).show();
     } else {
-        // 如果不是编辑模式，关闭模态框并保存
+        // 如果不是编辑模式，关闭选择模态框，显示配置模态框
         bootstrap.Modal.getInstance(document.getElementById('selectQuestionModal'))?.hide();
-        saveQuestionReference(questionId);
+        showExpectationConfigModal(questionId);
     }
 }
 
@@ -416,6 +532,9 @@ async function saveQuestionReference(questionId = null) {
     }
 }
 
+// 当前编辑的引用ID（用于编辑配置）
+let currentEditingReferenceId = null;
+
 // 编辑引用
 async function editReference(referenceId) {
     try {
@@ -423,6 +542,7 @@ async function editReference(referenceId) {
         const data = await response.json();
         
         currentReferenceId = referenceId;
+        currentEditingReferenceId = referenceId;
         selectedQuestionId = null; // 重置选择的问题ID
         document.getElementById('referenceId').value = referenceId;
         document.getElementById('editOrderIndex').value = data.order_index;
@@ -443,6 +563,160 @@ async function editReference(referenceId) {
     } catch (error) {
         alert('加载引用信息失败: ' + error.message);
     }
+}
+
+// 编辑期望条件配置
+async function editExpectationConfig() {
+    if (!currentEditingReferenceId) {
+        alert('无法获取引用ID');
+        return;
+    }
+    
+    try {
+        // 获取引用信息
+        const refResponse = await fetch(`${apiUrl}${currentEditingReferenceId}/`);
+        const refData = await refResponse.json();
+        
+        // 关闭编辑引用模态框
+        bootstrap.Modal.getInstance(document.getElementById('editReferenceModal'))?.hide();
+        
+        // 显示配置模态框
+        await showExpectationConfigModalForEdit(refData);
+    } catch (error) {
+        alert('加载配置失败: ' + error.message);
+    }
+}
+
+// 显示期望条件配置模态框（编辑模式）
+async function showExpectationConfigModalForEdit(refData) {
+    const questionId = refData.question_id;
+    const questionType = refData.question_type;
+    const expectationConfig = refData.expectation_config || {};
+    
+    // 设置问题信息
+    document.getElementById('configQuestionId').value = questionId;
+    document.getElementById('configQuestionType').value = questionType;
+    
+    const questionInfoDiv = document.getElementById('configQuestionInfo');
+    questionInfoDiv.innerHTML = `
+        <div class="fw-bold" style="color: #e0e0e0;">${refData.prompt}</div>
+        ${refData.prompt_en ? `<small style="color: #a0aec0;">${refData.prompt_en}</small>` : ''}
+        <div class="mt-2">
+            <span class="badge ${getQuestionTypeBadgeClass(questionType)}">
+                ${getQuestionTypeLabel(questionType)}
+            </span>
+        </div>
+    `;
+    
+    // 根据问题类型显示不同的配置界面
+    const numberConfigSection = document.getElementById('numberConfigSection');
+    const choiceConfigSection = document.getElementById('choiceConfigSection');
+    const otherTypeSection = document.getElementById('otherTypeSection');
+    
+    // 先隐藏所有配置区域
+    numberConfigSection.style.display = 'none';
+    choiceConfigSection.style.display = 'none';
+    otherTypeSection.style.display = 'none';
+    
+    if (questionType === 'integer') {
+        // 显示数字范围配置
+        numberConfigSection.style.display = 'block';
+        document.getElementById('expectationNumberMin').value = expectationConfig.number_min || '';
+        document.getElementById('expectationNumberMax').value = expectationConfig.number_max || '';
+    } else if (questionType === 'single_choice' || questionType === 'multi_choice') {
+        // 显示选择题自定义选项配置
+        choiceConfigSection.style.display = 'block';
+        
+        // 加载已保存的自定义选项
+        const container = document.getElementById('customOptionsContainer');
+        container.innerHTML = '';
+        
+        if (expectationConfig.custom_options && expectationConfig.custom_options.length > 0) {
+            // 需要先获取问题的选项列表，以便显示已选中的选项
+            try {
+                const optionsResponse = await fetch(`/api/business/questions/${questionId}/options/`);
+                const optionsData = await optionsResponse.json();
+                
+                if (optionsData.success) {
+                    currentQuestionOptions = optionsData.options;
+                    
+                    // 为每个自定义选项创建UI
+                    expectationConfig.custom_options.forEach((customOption, index) => {
+                        const optionDiv = document.createElement('div');
+                        optionDiv.className = 'mb-3 p-3 rounded';
+                        optionDiv.style.backgroundColor = '#1a202c';
+                        optionDiv.style.border = '1px solid #4a5568';
+                        
+                        const selectedIds = customOption.covered_option_ids || [];
+                        const selectedOptions = currentQuestionOptions.filter(opt => selectedIds.includes(opt.id));
+                        
+                        let selectedOptionsHtml = '';
+                        if (selectedOptions.length > 0) {
+                            selectedOptionsHtml = '<div class="d-flex flex-wrap gap-1">';
+                            selectedOptions.forEach(option => {
+                                selectedOptionsHtml += `
+                                    <span class="badge bg-primary" style="font-size: 0.75rem;">
+                                        ${option.label}
+                                        <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.6em;" 
+                                                onclick="removeSelectedOption('${option.id}', this)" aria-label="移除"></button>
+                                    </span>
+                                `;
+                            });
+                            selectedOptionsHtml += '</div>';
+                        } else {
+                            selectedOptionsHtml = '<small style="color: #a0aec0;">点击选择要覆盖的原选项</small>';
+                        }
+                        
+                        optionDiv.innerHTML = `
+                            <div class="row">
+                                <div class="col-md-5">
+                                    <label class="form-label small mb-1">自定义选项标签（中文） *</label>
+                                    <input type="text" class="form-control custom-option-label-zh" 
+                                           value="${customOption.label || ''}" 
+                                           placeholder="如：高中及以上" 
+                                           style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label small mb-1">自定义选项标签（英文） *</label>
+                                    <input type="text" class="form-control custom-option-label-en" 
+                                           value="${customOption.label_en || ''}" 
+                                           placeholder="如：High School and Above" 
+                                           style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" class="btn btn-outline-danger btn-sm mt-4" onclick="removeCustomOption(this)">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="row mt-2">
+                                <div class="col-12">
+                                    <label class="form-label small mb-1">覆盖的原选项</label>
+                                    <div class="custom-option-covered-options" 
+                                         data-selected-ids="${selectedIds.join(',')}" 
+                                         style="min-height: 40px; padding: 8px; background-color: #2d3748; border: 1px solid #4a5568; border-radius: 4px;">
+                                        ${selectedOptionsHtml}
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary mt-1" onclick="selectCoveredOptions(this)">
+                                        <i class="fas fa-check-square me-1"></i>选择原选项
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                        container.appendChild(optionDiv);
+                    });
+                }
+            } catch (error) {
+                console.error('加载选项失败:', error);
+            }
+        }
+    } else {
+        // 其他类型不需要配置
+        otherTypeSection.style.display = 'block';
+    }
+    
+    // 显示配置模态框
+    new bootstrap.Modal(document.getElementById('expectationConfigModal')).show();
 }
 
 // 保存引用编辑
@@ -561,6 +835,499 @@ function getCookie(name) {
         }
     }
     return cookieValue;
+}
+
+// 显示期望条件配置模态框
+async function showExpectationConfigModal(questionId) {
+    try {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showExpectationConfigModal:entry',message:'Opening expectation config modal',data:{questionId:questionId},timestamp:Date.now(),sessionId:'debug-session'})}).catch(()=>{});
+        // #endregion
+        
+        // 从可用问题数据中查找问题信息
+        let questionInfo = null;
+        for (const questionnaire of availableQuestionsData) {
+            for (const section of questionnaire.sections) {
+                for (const question of section.questions) {
+                    if (question.id === questionId) {
+                        questionInfo = question;
+                        break;
+                    }
+                }
+                if (questionInfo) break;
+            }
+            if (questionInfo) break;
+        }
+        
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showExpectationConfigModal:after_search',message:'Question info found',data:{questionId:questionId,questionInfo:questionInfo?{id:questionInfo.id,question_type:questionInfo.question_type,prompt:questionInfo.prompt}:null},timestamp:Date.now(),sessionId:'debug-session'})}).catch(()=>{});
+        // #endregion
+        
+        if (!questionInfo) {
+            alert('无法找到问题信息');
+            return;
+        }
+        
+        // 设置问题信息
+        document.getElementById('configQuestionId').value = questionId;
+        document.getElementById('configQuestionType').value = questionInfo.question_type;
+        
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showExpectationConfigModal:before_type_check',message:'Before type check',data:{question_type:questionInfo.question_type,questionId:questionId},timestamp:Date.now(),sessionId:'debug-session'})}).catch(()=>{});
+        // #endregion
+        
+        const questionInfoDiv = document.getElementById('configQuestionInfo');
+        questionInfoDiv.innerHTML = `
+            <div class="fw-bold" style="color: #e0e0e0;">${questionInfo.prompt}</div>
+            ${questionInfo.prompt_en ? `<small style="color: #a0aec0;">${questionInfo.prompt_en}</small>` : ''}
+            <div class="mt-2">
+                <span class="badge ${getQuestionTypeBadgeClass(questionInfo.question_type)}">
+                    ${getQuestionTypeLabel(questionInfo.question_type)}
+                </span>
+            </div>
+        `;
+        
+        // 根据问题类型显示不同的配置界面
+        const numberConfigSection = document.getElementById('numberConfigSection');
+        const choiceConfigSection = document.getElementById('choiceConfigSection');
+        const otherTypeSection = document.getElementById('otherTypeSection');
+        
+        // 先隐藏所有配置区域
+        numberConfigSection.style.display = 'none';
+        choiceConfigSection.style.display = 'none';
+        otherTypeSection.style.display = 'none';
+        
+        // 清空配置
+        document.getElementById('expectationNumberMin').value = '';
+        document.getElementById('expectationNumberMax').value = '';
+        document.getElementById('customOptionsContainer').innerHTML = '';
+        
+        // #region agent log
+        const isInteger = questionInfo.question_type === 'integer';
+        const isChoice = questionInfo.question_type === 'single_choice' || questionInfo.question_type === 'multi_choice';
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showExpectationConfigModal:type_check',message:'Type check result',data:{question_type:questionInfo.question_type,isInteger:isInteger,isChoice:isChoice},timestamp:Date.now(),sessionId:'debug-session'})}).catch(()=>{});
+        // #endregion
+        
+        if (questionInfo.question_type === 'integer') {
+            // 显示数字范围配置
+            numberConfigSection.style.display = 'block';
+            // #region agent log
+            fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showExpectationConfigModal:integer_branch',message:'Integer branch executed',data:{questionId:questionId,numberConfigSectionDisplay:numberConfigSection.style.display},timestamp:Date.now(),sessionId:'debug-session'})}).catch(()=>{});
+            // #endregion
+        } else if (questionInfo.question_type === 'single_choice' || questionInfo.question_type === 'multi_choice') {
+            // 显示选择题自定义选项配置
+            choiceConfigSection.style.display = 'block';
+            // 注意：自定义选项的加载需要在编辑模式下从API获取配置
+        } else {
+            // 其他类型（short_text, range）不需要配置
+            otherTypeSection.style.display = 'block';
+            // #region agent log
+            fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showExpectationConfigModal:other_branch',message:'Other type branch executed',data:{question_type:questionInfo.question_type,questionId:questionId},timestamp:Date.now(),sessionId:'debug-session'})}).catch(()=>{});
+            // #endregion
+        }
+        
+        // 显示配置模态框
+        new bootstrap.Modal(document.getElementById('expectationConfigModal')).show();
+    } catch (error) {
+        alert('加载问题配置失败: ' + error.message);
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showExpectationConfigModal:error',message:'Error in showExpectationConfigModal',data:{error:error.message,questionId:questionId},timestamp:Date.now(),sessionId:'debug-session'})}).catch(()=>{});
+        // #endregion
+    }
+}
+
+// 添加自定义选项
+function addCustomOption() {
+    const container = document.getElementById('customOptionsContainer');
+    const optionCount = container.children.length;
+    
+    const optionDiv = document.createElement('div');
+    optionDiv.className = 'mb-3 p-3 rounded';
+    optionDiv.style.backgroundColor = '#1a202c';
+    optionDiv.style.border = '1px solid #4a5568';
+    optionDiv.innerHTML = `
+        <div class="row">
+            <div class="col-md-5">
+                <label class="form-label small mb-1">自定义选项标签（中文） *</label>
+                <input type="text" class="form-control custom-option-label-zh" placeholder="如：高中及以上" 
+                       style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small mb-1">自定义选项标签（英文） *</label>
+                <input type="text" class="form-control custom-option-label-en" placeholder="如：High School and Above" 
+                       style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="btn btn-outline-danger btn-sm mt-4" onclick="removeCustomOption(this)">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+        <div class="row mt-2">
+            <div class="col-12">
+                <label class="form-label small mb-1">覆盖的原选项</label>
+                <div class="custom-option-covered-options" 
+                     data-selected-ids="" 
+                     style="min-height: 40px; padding: 8px; background-color: #2d3748; border: 1px solid #4a5568; border-radius: 4px;">
+                    <small style="color: #a0aec0;">点击选择要覆盖的原选项</small>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary mt-1" onclick="selectCoveredOptions(this)">
+                    <i class="fas fa-check-square me-1"></i>选择原选项
+                </button>
+            </div>
+        </div>
+    `;
+    container.appendChild(optionDiv);
+}
+
+// 删除自定义选项
+function removeCustomOption(btn) {
+    btn.closest('.mb-3').remove();
+}
+
+// 当前正在编辑的自定义选项按钮（用于保存选中的选项）
+let currentCustomOptionBtn = null;
+let currentQuestionOptions = [];
+
+// 选择覆盖的原选项
+async function selectCoveredOptions(btn) {
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:selectCoveredOptions:entry',message:'Function called',data:{},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
+    // #endregion
+    
+    currentCustomOptionBtn = btn;
+    
+    // 获取问题ID
+    const questionId = document.getElementById('configQuestionId').value;
+    
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:selectCoveredOptions:questionId',message:'Question ID retrieved',data:{questionId:questionId},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
+    // #endregion
+    
+    if (!questionId) {
+        alert('无法获取问题ID');
+        return;
+    }
+    
+    // 加载问题的选项列表
+    const apiUrl = `/api/business/questions/${questionId}/options/`;
+    
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:selectCoveredOptions:before_fetch',message:'About to fetch options',data:{apiUrl:apiUrl,questionId:questionId},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
+    // #endregion
+    
+    try {
+        const response = await fetch(apiUrl);
+        const data = await response.json();
+        
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:selectCoveredOptions:after_fetch',message:'API response received',data:{success:data.success,optionsCount:data.options?data.options.length:0,error:data.error},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
+        // #endregion
+        
+        if (data.success && data.options) {
+            currentQuestionOptions = data.options;
+            showOriginalOptionsModal(data.options, btn);
+        } else {
+            // #region agent log
+            fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:selectCoveredOptions:no_options',message:'No options found',data:{response:data},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+            // #endregion
+            alert('无法加载选项列表: ' + (data.error || '未知错误'));
+        }
+    } catch (error) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:selectCoveredOptions:error',message:'Fetch error',data:{error:error.message},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'E'})}).catch(()=>{});
+        // #endregion
+        alert('加载选项失败: ' + error.message);
+    }
+}
+
+// 显示原选项选择模态框
+function showOriginalOptionsModal(options, btn) {
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showOriginalOptionsModal:entry',message:'Function called',data:{optionsCount:options?options.length:0},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+    // #endregion
+    
+    const container = document.getElementById('originalOptionsContainer');
+    
+    // 获取当前已选中的选项ID（从自定义选项的data属性中）
+    const customOptionDiv = btn.closest('.mb-3');
+    const coveredOptionsDiv = customOptionDiv.querySelector('.custom-option-covered-options');
+    const selectedOptionIds = coveredOptionsDiv.dataset.selectedIds 
+        ? coveredOptionsDiv.dataset.selectedIds.split(',').filter(id => id) 
+        : [];
+    
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showOriginalOptionsModal:options_check',message:'Checking options length',data:{optionsLength:options?options.length:0,options:options},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+    // #endregion
+    
+    if (!options || options.length === 0) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'expectation_questions_management.html:showOriginalOptionsModal:no_options',message:'No options to display',data:{},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+        // #endregion
+        container.innerHTML = `
+            <div class="alert alert-warning text-center">
+                <i class="fas fa-exclamation-triangle me-2"></i>
+                该问题没有可用的选项
+            </div>
+        `;
+    } else {
+        let html = '<div class="list-group">';
+        options.forEach(option => {
+            const isSelected = selectedOptionIds.includes(option.id);
+            html += `
+                <label class="list-group-item" style="background-color: #1a202c; border: 1px solid #4a5568; cursor: pointer;">
+                    <input type="checkbox" class="form-check-input me-2 option-checkbox" 
+                           value="${option.id}" ${isSelected ? 'checked' : ''}
+                           style="background-color: #2d3748; border-color: #4a5568;">
+                    <div>
+                        <strong style="color: #e0e0e0;">${option.label}</strong>
+                        ${option.label_en ? `<br><small style="color: #a0aec0;">${option.label_en}</small>` : ''}
+                    </div>
+                </label>
+            `;
+        });
+        html += '</div>';
+        container.innerHTML = html;
+    }
+    
+    // 显示模态框
+    new bootstrap.Modal(document.getElementById('selectOriginalOptionsModal')).show();
+}
+
+// 确认选中的选项
+function confirmSelectedOptions() {
+    if (!currentCustomOptionBtn) {
+        return;
+    }
+    
+    // 获取选中的选项ID
+    const checkboxes = document.querySelectorAll('#originalOptionsContainer .option-checkbox:checked');
+    const selectedIds = Array.from(checkboxes).map(cb => cb.value);
+    const selectedOptions = currentQuestionOptions.filter(opt => selectedIds.includes(opt.id));
+    
+    // 更新自定义选项的显示
+    const customOptionDiv = currentCustomOptionBtn.closest('.mb-3');
+    const coveredOptionsDiv = customOptionDiv.querySelector('.custom-option-covered-options');
+    
+    // 保存选中的选项ID到data属性
+    coveredOptionsDiv.dataset.selectedIds = selectedIds.join(',');
+    
+    // 更新显示
+    if (selectedOptions.length > 0) {
+        let displayHtml = '<div class="d-flex flex-wrap gap-1">';
+        selectedOptions.forEach(option => {
+            displayHtml += `
+                <span class="badge bg-primary" style="font-size: 0.75rem;">
+                    ${option.label}
+                    <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.6em;" 
+                            onclick="removeSelectedOption('${option.id}', this)" aria-label="移除"></button>
+                </span>
+            `;
+        });
+        displayHtml += '</div>';
+        coveredOptionsDiv.innerHTML = displayHtml;
+    } else {
+        coveredOptionsDiv.innerHTML = '<small style="color: #a0aec0;">点击选择要覆盖的原选项</small>';
+    }
+    
+    // 关闭模态框
+    bootstrap.Modal.getInstance(document.getElementById('selectOriginalOptionsModal'))?.hide();
+    currentCustomOptionBtn = null;
+}
+
+// 移除选中的选项
+function removeSelectedOption(optionId, btn) {
+    const customOptionDiv = btn.closest('.mb-3');
+    const coveredOptionsDiv = customOptionDiv.querySelector('.custom-option-covered-options');
+    const selectedIds = coveredOptionsDiv.dataset.selectedIds 
+        ? coveredOptionsDiv.dataset.selectedIds.split(',').filter(id => id && id !== optionId) 
+        : [];
+    
+    // 更新data属性
+    coveredOptionsDiv.dataset.selectedIds = selectedIds.join(',');
+    
+    // 更新显示
+    if (selectedIds.length > 0) {
+        const selectedOptions = currentQuestionOptions.filter(opt => selectedIds.includes(opt.id));
+        let displayHtml = '<div class="d-flex flex-wrap gap-1">';
+        selectedOptions.forEach(option => {
+            displayHtml += `
+                <span class="badge bg-primary" style="font-size: 0.75rem;">
+                    ${option.label}
+                    <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.6em;" 
+                            onclick="removeSelectedOption('${option.id}', this)" aria-label="移除"></button>
+                </span>
+            `;
+        });
+        displayHtml += '</div>';
+        coveredOptionsDiv.innerHTML = displayHtml;
+    } else {
+        coveredOptionsDiv.innerHTML = '<small style="color: #a0aec0;">点击选择要覆盖的原选项</small>';
+    }
+}
+
+// 保存期望条件配置
+async function saveExpectationConfig() {
+    const questionId = document.getElementById('configQuestionId').value;
+    const questionType = document.getElementById('configQuestionType').value;
+    
+    if (!questionId) {
+        alert('请先选择问题');
+        return;
+    }
+    
+    let configData = {
+        number_min: null,
+        number_max: null,
+        custom_options: null
+    };
+    
+    // 根据问题类型收集配置数据
+    if (questionType === 'integer') {
+        const min = document.getElementById('expectationNumberMin').value;
+        const max = document.getElementById('expectationNumberMax').value;
+        
+        if (!min || !max) {
+            alert('请填写最小值和最大值');
+            return;
+        }
+        
+        const minInt = parseInt(min);
+        const maxInt = parseInt(max);
+        
+        if (isNaN(minInt) || isNaN(maxInt)) {
+            alert('最小值和最大值必须是整数');
+            return;
+        }
+        
+        if (minInt >= maxInt) {
+            alert('最小值必须小于最大值');
+            return;
+        }
+        
+        configData.number_min = minInt;
+        configData.number_max = maxInt;
+    } else if (questionType === 'single_choice' || questionType === 'multi_choice') {
+        // 收集自定义选项
+        const customOptions = [];
+        const optionDivs = document.querySelectorAll('#customOptionsContainer > .mb-3');
+        
+        for (const div of optionDivs) {
+            const labelZh = div.querySelector('.custom-option-label-zh')?.value.trim();
+            const labelEn = div.querySelector('.custom-option-label-en')?.value.trim();
+            const coveredOptionsDiv = div.querySelector('.custom-option-covered-options');
+            const selectedIds = coveredOptionsDiv?.dataset.selectedIds 
+                ? coveredOptionsDiv.dataset.selectedIds.split(',').filter(id => id) 
+                : [];
+            
+            if (labelZh && labelEn) {
+                customOptions.push({
+                    label: labelZh,
+                    label_en: labelEn,
+                    covered_option_ids: selectedIds
+                });
+            } else if (labelZh || labelEn) {
+                alert('自定义选项的中英文都必须填写');
+                return;
+            }
+        }
+        
+        if (customOptions.length > 0) {
+            configData.custom_options = customOptions;
+        }
+    }
+    
+    // 判断是新建还是编辑
+    const isEditMode = currentEditingReferenceId !== null;
+    const referenceId = isEditMode ? currentEditingReferenceId : null;
+    
+    try {
+        if (isEditMode) {
+            // 编辑模式：直接更新配置
+            const configResponse = await fetch(`${apiUrl}${referenceId}/config/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCSRFToken()
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(configData)
+            });
+            
+            if (!configResponse.ok) {
+                const error = await configResponse.json();
+                alert('保存配置失败: ' + (error.error || JSON.stringify(error)));
+                return;
+            }
+        } else {
+            // 新建模式：先创建引用，再创建配置
+            // 获取当前最大的order_index
+            let maxOrder = 0;
+            try {
+                const response = await fetch(`${apiUrl}?section_id=${sectionId}`);
+                const data = await response.json();
+                if (Array.isArray(data) && data.length > 0) {
+                    maxOrder = Math.max(...data.map(item => item.order_index));
+                }
+            } catch (error) {
+                console.error('获取当前顺序失败:', error);
+            }
+            
+            const orderIndex = maxOrder + 1;
+            
+            // 创建期望条件引用
+            const createRefResponse = await fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCSRFToken()
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    expectation_section: sectionId,
+                    referenced_question_id: questionId,
+                    order_index: orderIndex
+                })
+            });
+            
+            if (!createRefResponse.ok) {
+                const error = await createRefResponse.json();
+                alert('创建期望条件引用失败: ' + (error.error || JSON.stringify(error)));
+                return;
+            }
+            
+            const refData = await createRefResponse.json();
+            const newReferenceId = refData.reference_id || refData.id;
+            
+            // 创建配置（如果有配置数据）
+            if (configData.number_min !== null || configData.number_max !== null || configData.custom_options) {
+                const configResponse = await fetch(`${apiUrl}${newReferenceId}/config/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCSRFToken()
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify(configData)
+                });
+                
+                if (!configResponse.ok) {
+                    const error = await configResponse.json();
+                    console.error('创建配置失败:', error);
+                    // 配置失败不影响引用创建，只记录错误
+                }
+            }
+        }
+        
+        // 重置编辑模式标志
+        currentEditingReferenceId = null;
+        
+        // 关闭模态框并刷新页面
+        bootstrap.Modal.getInstance(document.getElementById('expectationConfigModal'))?.hide();
+        location.reload();
+    } catch (error) {
+        alert('保存失败: ' + error.message);
+    }
 }
 
 // 注意：选择问题后，selectQuestion 函数会自动处理保存逻辑

@@ -13,9 +13,10 @@ from .models import (
     ClientAnswers,
     ClientQuestionnaireStatus,
     ExpectationQuestionReference,
+    ExpectationQuestionConfig,
+    Notes,
     ClientToken,
     ClientVerificationToken,
-    Notes,
     QUESTION_TYPE_CHOICES,
     QUESTIONNAIRE_STATUS_CHOICES,
 )
@@ -31,9 +32,10 @@ __all__ = [
     'ClientAnswers',
     'ClientQuestionnaireStatus',
     'ExpectationQuestionReference',
+    'ExpectationQuestionConfig',
+    'Notes',
     'ClientToken',
     'ClientVerificationToken',
-    'Notes',
     'QUESTION_TYPE_CHOICES',
     'QUESTIONNAIRE_STATUS_CHOICES',
 ]

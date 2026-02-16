@@ -18,6 +18,7 @@ class ClientRegistrationSerializer(serializers.Serializer):
     first_name = serializers.CharField(required=False, allow_blank=True, max_length=100)
     last_name = serializers.CharField(required=False, allow_blank=True, max_length=100)
     country = serializers.CharField(required=True, max_length=100)
+    city = serializers.CharField(required=False, allow_blank=True, max_length=100)
     postal_code = serializers.CharField(required=True, max_length=20)
     age = serializers.IntegerField(required=True, min_value=1, max_value=150)
     gender = serializers.CharField(required=True, max_length=20)
@@ -89,6 +90,7 @@ class ClientRegistrationSerializer(serializers.Serializer):
         ClientProfiles.objects.create(
             client=client,
             country=validated_data['country'],
+            city=validated_data.get('city') or '',
             postal_code=validated_data['postal_code'],
             age=validated_data['age'],
             gender=validated_data['gender'],
@@ -238,8 +240,8 @@ class ClientLoginSerializer(serializers.Serializer):
                 'email': '邮箱或密码错误'
             })
         
-        # 检查是否已验证
-        if not client.is_verified:
+        # 检查是否已验证（根据全局变量决定是否强制验证）
+        if getattr(settings, 'REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN', False) and not client.is_verified:
             raise serializers.ValidationError({
                 'email': '账户尚未验证，请联系管理员'
             })
@@ -302,3 +304,46 @@ class ClientSerializer(serializers.ModelSerializer):
         except ClientProfiles.DoesNotExist:
             return None
 
+
+class ClientListSerializer(serializers.Serializer):
+    """客户列表序列化器 - 用于列表展示，只包含必要字段"""
+    id = serializers.UUIDField()
+    first_name = serializers.CharField(allow_null=True)
+    last_name = serializers.CharField(allow_null=True)
+    avatar_url = serializers.SerializerMethodField()
+    gender = serializers.SerializerMethodField()
+    age = serializers.SerializerMethodField()
+    income = serializers.SerializerMethodField()
+    country = serializers.SerializerMethodField()
+    city = serializers.SerializerMethodField()
+
+    def get_avatar_url(self, obj):
+        """列表项头像 URL，无头像时返回 null"""
+        return obj.get('avatar_url')
+
+    def get_gender(self, obj):
+        """获取性别"""
+        profile = obj.get('profile')
+        return profile.gender if profile else None
+    
+    def get_age(self, obj):
+        """获取年龄"""
+        profile = obj.get('profile')
+        return profile.age if profile else None
+    
+    def get_income(self, obj):
+        """获取收入"""
+        profile = obj.get('profile')
+        if profile and profile.income:
+            return float(profile.income)
+        return None
+    
+    def get_country(self, obj):
+        """获取国家"""
+        profile = obj.get('profile')
+        return profile.country if profile else None
+    
+    def get_city(self, obj):
+        """获取城市"""
+        profile = obj.get('profile')
+        return profile.city if profile else None

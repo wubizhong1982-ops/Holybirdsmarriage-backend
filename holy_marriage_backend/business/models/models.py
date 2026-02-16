@@ -11,6 +11,7 @@ QUESTION_TYPE_CHOICES = [
     ('single_choice', '单选题'),
     ('multi_choice', '多选题'),
     ('range', '范围'),
+    ('integer', '整数'),
 ]
 
 # 问卷章节状态枚举
@@ -33,8 +34,6 @@ MEMBERSHIP_LEVEL_CHOICES = [
 
 class Clients(models.Model):
     id = models.UUIDField(primary_key=True)
-    first_name = models.TextField(blank=True, null=True, verbose_name='名')
-    last_name = models.TextField(blank=True, null=True, verbose_name='姓')
     password_hash = models.TextField()
     phone = models.TextField(blank=True, null=True)
     email = models.TextField(unique=True, blank=True, null=True)
@@ -48,15 +47,6 @@ class Clients(models.Model):
         verbose_name='头像',
         db_column='avatar_id'
     )
-    full_body_photo = models.ForeignKey(
-        CustomImage,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='client_full_body_photos',
-        verbose_name='远景照片',
-        db_column='full_body_photo_id'
-    )
     membership_level = models.IntegerField(
         choices=MEMBERSHIP_LEVEL_CHOICES,
         default=1,
@@ -65,6 +55,17 @@ class Clients(models.Model):
         verbose_name='会员等级',
         help_text='会员等级：1=普通会员，2=中级会员，3=高级会员'
     )
+    full_body_photo = models.ForeignKey(
+        CustomImage,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='client_full_body_photos',
+        verbose_name='全身照片',
+        db_column='full_body_photo_id'
+    )
+    first_name = models.TextField(blank=True, null=True, verbose_name='名')
+    last_name = models.TextField(blank=True, null=True, verbose_name='姓')
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
 
@@ -73,8 +74,11 @@ class Clients(models.Model):
         db_table = 'clients'
 
     def __str__(self):
-        name = self.get_full_name()
-        return name or self.email or str(self.id)
+        # 使用 first_name + last_name 或 email 或 id
+        if self.first_name or self.last_name:
+            name = f"{self.first_name or ''} {self.last_name or ''}".strip()
+            return name or self.email or str(self.id)
+        return self.email or str(self.id)
     
     def get_full_name(self):
         """获取客户全名"""
@@ -103,7 +107,12 @@ class Clients(models.Model):
             return CustomImage.objects.none()
 
 class ClientProfiles(models.Model):
-    client = models.OneToOneField('Clients', models.DO_NOTHING, primary_key=True)
+    client = models.OneToOneField(
+        'Clients', 
+        models.DO_NOTHING, 
+        primary_key=True,
+        db_column='client_id'  # 明确指定数据库列名
+    )
     gender = models.TextField(blank=True, null=True)
     age = models.IntegerField(blank=True, null=True)
     country = models.TextField(blank=True, null=True)
@@ -225,7 +234,7 @@ class Questions(models.Model):
         choices=QUESTION_TYPE_CHOICES,
         db_column='type',  # 数据库列名为 type
         verbose_name='题目类型',
-        help_text='问题的类型：简短文本、单选题、多选题或范围题'
+        help_text='问题的类型：简短文本、单选题、多选题、范围题或整数'
     )
     is_required = models.BooleanField()
     placeholder = models.TextField(blank=True, null=True, verbose_name='占位符提示（中文）')
@@ -283,8 +292,8 @@ class ClientAnswers(models.Model):
         """获取答案值 - 根据类型返回相应的字段值"""
         if self.answer_type == 'short_text':
             return self.text_value
-        elif self.answer_type == 'range':
-            return (self.num_value, self.range_min, self.range_max)
+        elif self.answer_type == 'integer':
+            return self.num_value
         elif self.answer_type in ['single_choice', 'multi_choice']:
             return self.json_value
         return None
@@ -352,76 +361,50 @@ class ExpectationQuestionReference(models.Model):
         return f"期望问卷引用: {self.referenced_question.prompt[:50]}... (顺序: {self.order_index})"
 
 
-class ClientToken(models.Model):
-    """客户Token模型 - 用于客户API认证"""
-    key = models.CharField(max_length=64, primary_key=True, verbose_name='Token密钥')
-    client = models.ForeignKey(
-        Clients,
+class ExpectationQuestionConfig(models.Model):
+    """期望问卷问题配置模型 - 存储期望条件的配置（数字范围或自定义选项）"""
+    id = models.UUIDField(primary_key=True)
+    expectation_reference = models.OneToOneField(
+        ExpectationQuestionReference,
         on_delete=models.CASCADE,
-        related_name='tokens',
-        db_column='client_id',
-        verbose_name='客户'
+        related_name='config',
+        verbose_name='期望问卷引用',
+        db_column='expectation_reference_id'
     )
-    created_at = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
-    expires_at = models.DateTimeField(null=True, blank=True, verbose_name='过期时间')
-    
+    number_min = models.IntegerField(
+        blank=True,
+        null=True,
+        verbose_name='数字最小值',
+        help_text='数字类型问题的期望最小值（如年龄20-30中的20）'
+    )
+    number_max = models.IntegerField(
+        blank=True,
+        null=True,
+        verbose_name='数字最大值',
+        help_text='数字类型问题的期望最大值（如年龄20-30中的30）'
+    )
+    custom_options = models.JSONField(
+        blank=True,
+        null=True,
+        verbose_name='自定义选项',
+        help_text='选择题的自定义选项配置，格式：[{"label": "高中及以上", "label_en": "High School and Above", "covered_option_ids": ["id1", "id2"]}]'
+    )
+    created_at = models.DateTimeField(verbose_name='创建时间')
+    updated_at = models.DateTimeField(verbose_name='更新时间')
+
     class Meta:
         managed = False
-        db_table = 'client_tokens'
-        verbose_name = '客户Token'
-        verbose_name_plural = '客户Tokens'
-    
-    def save(self, *args, **kwargs):
-        if not self.key:
-            self.key = self.generate_key()
-        return super().save(*args, **kwargs)
-    
-    @classmethod
-    def generate_key(cls):
-        """生成Token密钥"""
-        import secrets
-        return secrets.token_urlsafe(48)  # 生成64字符的token
-    
-    def __str__(self):
-        return f"Token for {self.client.email}"
+        db_table = 'expectation_question_configs'
+        indexes = [
+            models.Index(fields=['expectation_reference']),
+        ]
 
-
-class ClientVerificationToken(models.Model):
-    """客户邮箱验证Token模型（临时表，验证成功后删除）"""
-    key = models.CharField(max_length=64, primary_key=True, verbose_name='验证Token密钥')
-    client = models.ForeignKey(
-        Clients,
-        on_delete=models.CASCADE,
-        related_name='verification_tokens',
-        db_column='client_id',
-        verbose_name='客户'
-    )
-    created_at = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
-    expires_at = models.DateTimeField(verbose_name='过期时间')
-    
-    class Meta:
-        managed = False
-        db_table = 'client_verification_tokens'
-        verbose_name = '客户验证Token'
-        verbose_name_plural = '客户验证Tokens'
-    
-    def save(self, *args, **kwargs):
-        if not self.key:
-            self.key = self.generate_key()
-        if not self.expires_at:
-            from django.utils import timezone
-            from datetime import timedelta
-            self.expires_at = timezone.now() + timedelta(days=7)  # 7天过期
-        return super().save(*args, **kwargs)
-    
-    @classmethod
-    def generate_key(cls):
-        """生成验证Token密钥"""
-        import secrets
-        return secrets.token_urlsafe(48)  # 生成64字符的token
-    
     def __str__(self):
-        return f"Verification Token for {self.client.email}"
+        if self.number_min is not None and self.number_max is not None:
+            return f"数字范围: {self.number_min}-{self.number_max}"
+        elif self.custom_options:
+            return f"自定义选项: {len(self.custom_options)} 个"
+        return f"期望条件配置: {self.expectation_reference}"
 
 
 class Notes(models.Model):
@@ -438,3 +421,73 @@ class Notes(models.Model):
     class Meta:
         managed = False
         db_table = 'notes'
+
+
+class ClientToken(models.Model):
+    """客户登录Token模型 - 用于客户端API认证"""
+    key = models.CharField(primary_key=True, max_length=64, verbose_name='Token密钥')
+    client = models.ForeignKey(
+        'Clients',
+        on_delete=models.CASCADE,
+        db_column='client_id',
+        related_name='tokens',
+        verbose_name='客户'
+    )
+    created_at = models.DateTimeField(verbose_name='创建时间')
+    expires_at = models.DateTimeField(blank=True, null=True, verbose_name='过期时间')
+
+    class Meta:
+        managed = False
+        db_table = 'client_tokens'
+        indexes = [
+            models.Index(fields=['client_id'], name='idx_cli_tokens_client'),
+            models.Index(fields=['expires_at'], name='idx_cli_tokens_expires'),
+        ]
+
+    def save(self, *args, **kwargs):
+        """保存时自动生成token key（如果未提供）"""
+        if not self.key:
+            import secrets
+            self.key = secrets.token_urlsafe(48)  # 生成64字符的URL安全token
+        if not self.created_at:
+            from django.utils import timezone
+            self.created_at = timezone.now()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Token for {self.client}"
+
+
+class ClientVerificationToken(models.Model):
+    """客户邮箱验证Token模型 - 用于邮箱验证"""
+    key = models.CharField(primary_key=True, max_length=64, verbose_name='验证Token密钥')
+    client = models.ForeignKey(
+        'Clients',
+        on_delete=models.CASCADE,
+        db_column='client_id',
+        related_name='verification_tokens',
+        verbose_name='客户'
+    )
+    created_at = models.DateTimeField(verbose_name='创建时间')
+    expires_at = models.DateTimeField(verbose_name='过期时间')
+
+    class Meta:
+        managed = False
+        db_table = 'client_verification_tokens'
+        indexes = [
+            models.Index(fields=['client_id'], name='idx_cli_verify_token_client'),
+            models.Index(fields=['expires_at'], name='idx_cli_verify_token_expires'),
+        ]
+
+    def save(self, *args, **kwargs):
+        """保存时自动生成token key（如果未提供）"""
+        if not self.key:
+            import secrets
+            self.key = secrets.token_urlsafe(48)  # 生成64字符的URL安全token
+        if not self.created_at:
+            from django.utils import timezone
+            self.created_at = timezone.now()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Verification token for {self.client}"
