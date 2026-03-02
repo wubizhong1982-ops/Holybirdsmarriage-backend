@@ -22,6 +22,7 @@ class ClientRegistrationSerializer(serializers.Serializer):
     postal_code = serializers.CharField(required=True, max_length=20)
     age = serializers.IntegerField(required=True, min_value=1, max_value=150)
     gender = serializers.CharField(required=True, max_length=20)
+    membership_level = serializers.IntegerField(required=False, default=1, min_value=1, max_value=3)  # 1=Brown, 2=Silver, 3=Gold
     avatar = serializers.ImageField(required=False, allow_null=True)
     full_body_photo = serializers.ImageField(required=False, allow_null=True)
 
@@ -63,13 +64,14 @@ class ClientRegistrationSerializer(serializers.Serializer):
             full_body_photo_id = self._upload_image(full_body_photo_file, 'full_body_photo')
         
         # 使用原始SQL插入客户（因为managed=False）
+        membership_level = validated_data.get('membership_level', 1)
         from django.db import connection
         with connection.cursor() as cursor:
             cursor.execute("""
                 INSERT INTO clients 
                 (id, email, password_hash, phone, first_name, last_name, is_verified, 
-                 avatar_id, full_body_photo_id, membership_level, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 avatar_id, full_body_photo_id, membership_level, status, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """, [
                 client_id,
                 validated_data['email'],
@@ -80,7 +82,8 @@ class ClientRegistrationSerializer(serializers.Serializer):
                 False,  # is_verified 默认未验证
                 avatar_id,
                 full_body_photo_id,
-                1,  # membership_level 默认普通会员
+                membership_level,  # 1=Brown, 2=Silver, 3=Gold
+                'active',  # 新注册默认展示中
                 now,
                 now
             ])

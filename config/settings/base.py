@@ -362,5 +362,19 @@ WAGTAILADMIN_BASE_URL = "https://holy-birds-backend.onrender.com"
 # Use custom user model for Wagtail
 WAGTAIL_USER_MODEL = "users.User"
 
+# Stripe（会员付费）
+# ------------------------------------------------------------------------------
+STRIPE_SECRET_KEY = env.str("STRIPE_SECRET_KEY", "")
+STRIPE_PUBLISHABLE_KEY = env.str("STRIPE_PUBLISHABLE_KEY", "")
+STRIPE_WEBHOOK_SECRET = env.str("STRIPE_WEBHOOK_SECRET", "")
+# 价格 ID（在 Stripe Dashboard 创建 Product/Price 后填入）
+STRIPE_SILVER_MONTHLY_PRICE_ID = env.str("STRIPE_SILVER_MONTHLY_PRICE_ID", "")   # 10 USD/月
+STRIPE_SILVER_YEARLY_PRICE_ID = env.str("STRIPE_SILVER_YEARLY_PRICE_ID", "")     # 120 USD/年 一次性
+STRIPE_GOLD_MONTHLY_PRICE_ID = env.str("STRIPE_GOLD_MONTHLY_PRICE_ID", "")       # 100 USD/月
+STRIPE_GOLD_YEARLY_PRICE_ID = env.str("STRIPE_GOLD_YEARLY_PRICE_ID", "")        # 1200 USD/年 一次性
+# 支付成功/订阅续费后跳转的前端 URL（端口需与前端 vite server 一致，当前 vite 为 3000）
+STRIPE_SUCCESS_URL = env.str("STRIPE_SUCCESS_URL", "http://localhost:3000/membership/success")
+STRIPE_CANCEL_URL = env.str("STRIPE_CANCEL_URL", "http://localhost:3000/membership")
+
 # Your stuff...
 # ------------------------------------------------------------------------------

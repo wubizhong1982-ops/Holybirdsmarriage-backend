@@ -21,11 +21,17 @@ QUESTIONNAIRE_STATUS_CHOICES = [
     ('completed', '已完成'),
 ]
 
-# 会员等级枚举
+# 会员等级枚举：1=Brown(免费), 2=Silver(付费), 3=Gold(付费)
 MEMBERSHIP_LEVEL_CHOICES = [
-    (1, '普通会员'),
-    (2, '中级会员'),
-    (3, '高级会员'),
+    (1, 'Brown'),   # 免费，6个月展示
+    (2, 'Silver'),  # 120$/12月
+    (3, 'Gold'),    # 1200$/12月，100$/月×12
+]
+
+# 账号展示状态：仅 status=active 的客户在列表/筛选中展示
+CLIENT_STATUS_CHOICES = [
+    ('active', '展示中'),
+    ('inactive', '已下架'),
 ]
 
 # ==============================================================================
@@ -53,8 +59,25 @@ class Clients(models.Model):
         blank=True,
         null=True,
         verbose_name='会员等级',
-        help_text='会员等级：1=普通会员，2=中级会员，3=高级会员'
+        help_text='1=Brown, 2=Silver, 3=Gold'
     )
+    # 展示状态：inactive 则不在列表/筛选中展示（Brown 满6个月未升级或手动下架）
+    status = models.CharField(
+        max_length=20,
+        choices=CLIENT_STATUS_CHOICES,
+        default='active',
+        blank=True,
+        db_column='status',
+        verbose_name='展示状态',
+    )
+    # 置顶截止时间，用于「网站置顶展示」排序
+    pinned_until = models.DateTimeField(blank=True, null=True, db_column='pinned_until', verbose_name='置顶截止')
+    # Silver/Gold 会员有效期，到期自动降为 Brown
+    membership_expires_at = models.DateTimeField(blank=True, null=True, db_column='membership_expires_at', verbose_name='会员有效期至')
+    # Stripe 客户 ID，用于创建支付/订阅
+    stripe_customer_id = models.CharField(max_length=255, blank=True, null=True, db_column='stripe_customer_id')
+    # 当前 Stripe 订阅 ID（Silver/Gold 月付时使用），用于取消或续费
+    stripe_subscription_id = models.CharField(max_length=255, blank=True, null=True, db_column='stripe_subscription_id')
     full_body_photo = models.ForeignKey(
         CustomImage,
         on_delete=models.SET_NULL,
@@ -319,7 +342,7 @@ class ClientQuestionnaireStatus(models.Model):
 
     class Meta:
         managed = False
-        db_table = 'user_questionnaire_status'
+        db_table = 'client_questionnaire_status'
         unique_together = (('client', 'questionnaire', 'section'),)
 
     def __str__(self):
@@ -405,6 +428,40 @@ class ExpectationQuestionConfig(models.Model):
         elif self.custom_options:
             return f"自定义选项: {len(self.custom_options)} 个"
         return f"期望条件配置: {self.expectation_reference}"
+
+
+class ClientExpectationCriteriaWeight(models.Model):
+    """用户期望条件权重：客户选中的条件、权重 1-5 及期望回答（最多 5 条）。"""
+    id = models.UUIDField(primary_key=True)
+    client = models.ForeignKey(
+        Clients,
+        on_delete=models.CASCADE,
+        related_name='expectation_criteria_weights',
+        db_column='client_id',
+    )
+    expectation_reference = models.ForeignKey(
+        ExpectationQuestionReference,
+        on_delete=models.CASCADE,
+        related_name='client_weights',
+        db_column='expectation_reference_id',
+    )
+    weight = models.IntegerField(
+        verbose_name='权重',
+        help_text='1-5，5 表示最重要',
+    )
+    expectation_value = models.JSONField(
+        blank=True,
+        null=True,
+        verbose_name='期望回答',
+        help_text='integer: {"value": n}, range: {"min": n, "max": n}, choice: {"value": "x"} 或 {"values": ["a","b"]}',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = False
+        db_table = 'client_expectation_criteria_weights'
+        unique_together = (('client', 'expectation_reference'),)
 
 
 class Notes(models.Model):

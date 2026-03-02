@@ -6,14 +6,15 @@
 2. [认证与授权](#认证与授权)
 3. [用户管理 API](#用户管理-api)
 4. [客户认证 API](#客户认证-api)
-5. [内容管理 API (Wagtail CMS)](#内容管理-api-wagtail-cms)
-6. [业务数据 API](#业务数据-api)
-7. [邮件功能 API](#邮件功能-api)
-8. [数据导出 API](#数据导出-api)
-9. [API 文档和 Schema](#api-文档和-schema)
-10. [数据模型说明](#数据模型说明)
-11. [错误码说明](#错误码说明)
-12. [业务规则说明](#业务规则说明)
+5. [客户端问卷与答案 API](#客户端问卷与答案-api)
+6. [内容管理 API (Wagtail CMS)](#内容管理-api-wagtail-cms)
+7. [业务数据 API](#业务数据-api)
+8. [邮件功能 API](#邮件功能-api)
+9. [数据导出 API](#数据导出-api)
+10. [API 文档和 Schema](#api-文档和-schema)
+11. [数据模型说明](#数据模型说明)
+12. [错误码说明](#错误码说明)
+13. [业务规则说明](#业务规则说明)
 
 ---
 
@@ -473,6 +474,332 @@ Authorization: Token <token_key>
   "error": "Token已过期，请重新登录"
 }
 ```
+
+---
+
+## 客户端问卷与答案 API
+
+以下接口供 C 端「我的主页」等场景使用：获取注册问卷章节、按章节拉题、查询已填答案、提交/更新答案。**均需客户 Token 认证**。错误响应中统一包含 `error`（可展示给用户）和可选 `error_code`（便于前端分支处理）、`detail`（补充说明）。
+
+**通用认证错误**（以下 4 个接口在 Token 缺失/无效/过期时均可能返回）：
+
+| 场景 | HTTP | error | error_code |
+|------|------|-------|------------|
+| 未提供 Token | 401 | 未提供认证信息 | MISSING_TOKEN |
+| Token 无效 | 401 | 无效的登录凭证 | INVALID_TOKEN |
+| Token 过期 | 401 | 登录已过期 | TOKEN_EXPIRED |
+
+---
+
+### 获取问卷及章节列表（客户）
+
+**端点**: `GET /api/business/clients/questionnaire-sections/`
+
+**功能**: 获取注册问卷及其章节列表，用于「我的主页」展示可填写的问卷模块；可选返回当前客户在各章节的完成进度。
+
+**权限**: 需客户 Token
+
+**请求头**: `Authorization: Token <token_key>`
+
+**查询参数**:
+- `questionnaire_id` (UUID, 可选): 只返回指定问卷；不传则返回所有注册问卷（排除期望问卷）。
+- `include_progress` (可选): 为 `true`/`1`/`yes` 时在每章节下返回当前客户的进度（`status`、`progress_pct`），默认 `true`。
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "questionnaire_id": "550e8400-e29b-41d4-a716-446655440001",
+      "questionnaire_name": "注册问卷",
+      "sections": [
+        {
+          "id": "550e8400-e29b-41d4-a716-446655440002",
+          "key": "basic_info",
+          "name": "Basic Info",
+          "cn_name": "个人信息",
+          "order_index": 1,
+          "progress": {
+            "status": "completed",
+            "progress_pct": 100.0
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+**错误响应** (400 Bad Request - questionnaire_id 格式无效):
+```json
+{
+  "success": false,
+  "error": "问卷 ID 格式无效",
+  "error_code": "INVALID_QUESTIONNAIRE_ID"
+}
+```
+
+**错误响应** (404 Not Found - 指定问卷不存在):
+```json
+{
+  "success": false,
+  "error": "未找到该问卷",
+  "error_code": "QUESTIONNAIRE_NOT_FOUND"
+}
+```
+
+---
+
+### 按章节获取题目列表（客户）
+
+**端点**: `GET /api/business/clients/questions/`
+
+**功能**: 按章节获取题目列表（仅 `is_active` 题目），供答题/编辑页渲染题目。
+
+**权限**: 需客户 Token
+
+**请求头**: `Authorization: Token <token_key>`
+
+**查询参数**:
+- `section_id` (UUID, 必需): 章节 ID。
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "section_id": "550e8400-e29b-41d4-a716-446655440002",
+  "section_key": "basic_info",
+  "section_name": "个人信息",
+  "questions": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440003",
+      "questionnaire_id": "550e8400-e29b-41d4-a716-446655440001",
+      "section_id": "550e8400-e29b-41d4-a716-446655440002",
+      "order_index": 1,
+      "prompt": "您的学历？",
+      "prompt_en": "What is your education?",
+      "question_type": "single_choice",
+      "is_required": true,
+      "placeholder": null,
+      "placeholder_en": null,
+      "config": { "options": [...] },
+      "is_active": true
+    }
+  ]
+}
+```
+
+**错误响应** (400 Bad Request - 缺少 section_id):
+```json
+{
+  "success": false,
+  "error": "缺少参数 section_id",
+  "error_code": "MISSING_SECTION_ID",
+  "detail": "请传入 section_id 查询参数"
+}
+```
+
+**错误响应** (400 Bad Request - section_id 格式无效):
+```json
+{
+  "success": false,
+  "error": "section_id 格式无效",
+  "error_code": "INVALID_SECTION_ID"
+}
+```
+
+**错误响应** (404 Not Found):
+```json
+{
+  "success": false,
+  "error": "未找到该章节",
+  "error_code": "SECTION_NOT_FOUND"
+}
+```
+
+**错误响应** (403 Forbidden - 该章节为期望问卷，不可填写):
+```json
+{
+  "success": false,
+  "error": "该章节不属于可填写的注册问卷",
+  "error_code": "SECTION_NOT_ALLOWED"
+}
+```
+
+---
+
+### 获取当前客户已填答案
+
+**端点**: `GET /api/business/clients/answers/`
+
+**功能**: 获取当前客户在指定章节或问卷下的已填答案（仅 `is_current=true` 的当前答案）。
+
+**权限**: 需客户 Token
+
+**请求头**: `Authorization: Token <token_key>`
+
+**查询参数**（至少传其一）:
+- `section_id` (UUID, 可选): 只返回该章节下的答案。
+- `questionnaire_id` (UUID, 可选): 返回该问卷下所有章节的答案。
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "answers": [
+    {
+      "question_id": "550e8400-e29b-41d4-a716-446655440003",
+      "answer_type": "single_choice",
+      "value": "university",
+      "updated_at": "2024-01-15T10:00:00Z"
+    },
+    {
+      "question_id": "550e8400-e29b-41d4-a716-446655440004",
+      "answer_type": "range",
+      "value": { "min": 25, "max": 35 },
+      "updated_at": "2024-01-15T10:00:00Z"
+    }
+  ]
+}
+```
+
+**错误响应** (400 Bad Request - 未传任何筛选):
+```json
+{
+  "success": false,
+  "error": "请至少提供 section_id 或 questionnaire_id 之一",
+  "error_code": "MISSING_FILTER",
+  "detail": "查询参数 section_id 与 questionnaire_id 不能同时为空"
+}
+```
+
+**错误响应** (400 Bad Request - section_id 格式无效):
+```json
+{
+  "success": false,
+  "error": "section_id 格式无效",
+  "error_code": "INVALID_SECTION_ID"
+}
+```
+
+---
+
+### 提交/更新答案
+
+**端点**: `POST /api/business/clients/answers/submit/`
+
+**功能**: 提交或更新当前客户在某章节下的答案。按题目逐条校验；部分失败时仍会保存成功项，并在响应中返回 `errors` 列表供前端逐条展示。
+
+**权限**: 需客户 Token
+
+**请求头**: `Authorization: Token <token_key>`  
+**Content-Type**: `application/json`
+
+**请求体**:
+- `section_id` (string, 必需): 章节 UUID。
+- `answers` (array, 必需): 答案数组，每项为对象：
+  - `question_id` (string, 必需): 题目 UUID。
+  - `answer_type` (string, 必需): 与题目类型一致，如 `short_text`、`integer`、`range`、`single_choice`、`multi_choice`。
+  - `value`: 根据类型：`short_text` 为字符串；`integer` 为数字；`range` 为 `{ "min": number, "max": number }`；选择题为可序列化 JSON（如字符串、数组等）。
+
+**请求示例**:
+```json
+{
+  "section_id": "550e8400-e29b-41d4-a716-446655440002",
+  "answers": [
+    { "question_id": "550e8400-e29b-41d4-a716-446655440003", "answer_type": "single_choice", "value": "university" },
+    { "question_id": "550e8400-e29b-41d4-a716-446655440004", "answer_type": "range", "value": { "min": 25, "max": 35 } }
+  ]
+}
+```
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "message": "已保存 2 条答案",
+  "saved_count": 2,
+  "errors": null
+}
+```
+
+**部分成功时**（部分题目校验失败，其余已保存）:
+```json
+{
+  "success": true,
+  "message": "已保存 1 条答案",
+  "saved_count": 1,
+  "errors": [
+    { "index": 1, "question_id": "550e8400-...", "error": "问题不存在或不属于本章节", "error_code": "QUESTION_NOT_FOUND" }
+  ]
+}
+```
+
+**错误响应** (400 Bad Request - 请求体不是对象):
+```json
+{
+  "success": false,
+  "error": "请求体必须为 JSON 对象",
+  "error_code": "INVALID_BODY"
+}
+```
+
+**错误响应** (400 Bad Request - 缺少 section_id):
+```json
+{
+  "success": false,
+  "error": "缺少 section_id",
+  "error_code": "MISSING_SECTION_ID"
+}
+```
+
+**错误响应** (400 Bad Request - answers 不是数组):
+```json
+{
+  "success": false,
+  "error": "answers 必须为数组",
+  "error_code": "INVALID_ANSWERS_FORMAT"
+}
+```
+
+**错误响应** (400 Bad Request - section_id 格式无效):
+```json
+{
+  "success": false,
+  "error": "section_id 格式无效",
+  "error_code": "INVALID_SECTION_ID"
+}
+```
+
+**错误响应** (404 Not Found - 章节不存在):
+```json
+{
+  "success": false,
+  "error": "未找到该章节",
+  "error_code": "SECTION_NOT_FOUND"
+}
+```
+
+**错误响应** (403 Forbidden - 该章节为期望问卷):
+```json
+{
+  "success": false,
+  "error": "该章节不属于可填写的注册问卷",
+  "error_code": "SECTION_NOT_ALLOWED"
+}
+```
+
+**单条答案校验失败**（在 `errors` 数组中，每项可能包含 `index`、`question_id`、`error`、`error_code`）:
+- `INVALID_ANSWER_ITEM`: 答案项必须为对象
+- `MISSING_QUESTION_ID`: 缺少 question_id
+- `INVALID_QUESTION_ID`: question_id 格式无效
+- `QUESTION_NOT_FOUND`: 问题不存在或不属于本章节
+- `ANSWER_TYPE_MISMATCH`: 答案类型与题目类型不一致
+- `INVALID_INTEGER_VALUE`: 整数题答案须为数字
+- `INVALID_RANGE_VALUE`: 范围题 min/max 须为数字
+- `INVALID_RANGE_FORMAT`: 范围题答案须为 { min, max } 对象
+- `INVALID_CHOICE_VALUE`: 选择题答案须为可序列化的 JSON
 
 ---
 
@@ -1629,13 +1956,23 @@ Authorization: Token <token_key>
 
 ### 错误响应格式
 
-所有错误响应均为 JSON 格式：
+**客户端 API（如问卷、期望条件等）** 统一使用以下格式，便于前端根据 `error_code` 做分支与调试：
 
 ```json
 {
-  "error": "错误描述信息"
+  "success": false,
+  "error": "给用户看的简短错误说明",
+  "error_code": "ERROR_CODE_大写",
+  "detail": "可选，更详细的说明或调试信息",
+  "field_errors": { "字段名": ["错误信息"] }
 }
 ```
+
+- **error_code**：前端可据此做 i18n 或逻辑分支（如 `TOKEN_EXPIRED` 跳转登录、`INVALID_WEIGHT` 高亮表单项）。
+- **detail**：开发/调试时可展示，生产环境部分接口可能不返回。
+- **field_errors**：校验错误时可选返回，便于在表单上标出具体字段。
+
+其他管理端或 DRF 默认错误可能仅包含 `error` 或 `non_field_errors` 等，格式以实际响应为准。
 
 ### 常见错误场景
 

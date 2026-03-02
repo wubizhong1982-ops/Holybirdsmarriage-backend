@@ -1128,8 +1128,8 @@ class QuestionAPIView(LoginRequiredMixin, View):
                 except Exception:
                     # 如果字段不存在或查询失败，使用空字符串
                     pass
-                
-                return JsonResponse({
+                from holy_marriage_backend.business.api.views import enrich_question_with_image_urls
+                payload = {
                     'id': str(question['id']),
                     'questionnaire': str(question['questionnaire_id']),
                     'section': str(question['section_id']),
@@ -1142,7 +1142,9 @@ class QuestionAPIView(LoginRequiredMixin, View):
                     'placeholder_en': placeholder_en,
                     'config': question.get('config', {}),
                     'is_active': question['is_active'],
-                })
+                }
+                payload = enrich_question_with_image_urls(payload)
+                return JsonResponse(payload)
             else:
                 # 获取问题列表（按section过滤） - 使用 values() 来避免查询不存在的字段
                 section_id = request.GET.get('section_id')
@@ -1183,11 +1185,11 @@ class QuestionAPIView(LoginRequiredMixin, View):
                         # 如果字段不存在，使用空值
                         pass
                 
+                from holy_marriage_backend.business.api.views import enrich_question_with_image_urls
                 for question in questions:
                     q_id = question['id']
                     en_data = english_data.get(q_id, {'prompt_en': '', 'placeholder_en': ''})
-                    
-                    questions_data.append({
+                    q_dict = {
                         'id': str(question['id']),
                         'questionnaire': str(question['questionnaire_id']),
                         'section': str(question['section_id']),
@@ -1200,7 +1202,8 @@ class QuestionAPIView(LoginRequiredMixin, View):
                         'placeholder_en': en_data['placeholder_en'],
                         'config': question.get('config', {}),
                         'is_active': question['is_active'],
-                    })
+                    }
+                    questions_data.append(enrich_question_with_image_urls(q_dict))
                 
                 return JsonResponse(questions_data, safe=False)
         except Questions.DoesNotExist:
@@ -1284,7 +1287,12 @@ class QuestionAPIView(LoginRequiredMixin, View):
             
             # 验证配置数据
             question_type = data.get('question_type')
-            config = data.get('config', {})
+            config = data.get('config', {}) or {}
+            if not isinstance(config, dict):
+                config = {}
+            if data.get('prompt_image_id'):
+                config = dict(config)
+                config['prompt_image_id'] = data['prompt_image_id']
             
             # #region agent log
             try:
@@ -1524,7 +1532,12 @@ class QuestionAPIView(LoginRequiredMixin, View):
             
             # 验证配置数据
             question_type = data.get('question_type')
-            config = data.get('config', {})
+            config = data.get('config', {}) or {}
+            if not isinstance(config, dict):
+                config = {}
+            if data.get('prompt_image_id') is not None:
+                config = dict(config)
+                config['prompt_image_id'] = data['prompt_image_id'] or None
             
             if question_type == 'integer':
                 # 验证整数配置
@@ -1662,6 +1675,40 @@ class QuestionAPIView(LoginRequiredMixin, View):
                 error_msg = f'{error_msg}\n详细错误：{error_traceback}'
             
             return JsonResponse({'error': error_msg}, status=500)
+
+
+class QuestionnaireImageUploadView(LoginRequiredMixin, View):
+    """问卷题目/选项图片上传 API，返回图片 id 与 80px 高度展示 URL。复用与用户头像相同的 Collection 与创建方式。"""
+
+    def post(self, request):
+        from wagtail.models import Collection
+        from holy_marriage_backend.images.models import CustomImage
+
+        image_file = request.FILES.get('file') or request.FILES.get('image')
+        if not image_file:
+            return JsonResponse({'error': '请选择要上传的图片文件'}, status=400)
+        if not image_file.content_type or not image_file.content_type.startswith('image/'):
+            return JsonResponse({'error': '仅支持图片格式'}, status=400)
+        try:
+            # 与 business/api/serializer.py 中 _upload_image 一致：使用 Client Images collection
+            collection, _ = Collection.objects.get_or_create(name='Client Images')
+            image = CustomImage.objects.create(
+                title=f'Questionnaire image {datetime.now().strftime("%Y%m%d%H%M%S")}',
+                file=image_file,
+                collection=collection,
+                alt_text='Questionnaire image',
+            )
+            try:
+                url = image.get_rendition('height-80').url
+            except Exception:
+                url = image.file.url if image.file else None
+            return JsonResponse({
+                'id': str(image.id),
+                'url': url or '',
+            })
+        except Exception as e:
+            logging.getLogger(__name__).exception('问卷图片上传失败')
+            return JsonResponse({'error': str(e)}, status=400)
 
 
 def custom_serve(request, path):
