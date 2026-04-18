@@ -235,6 +235,121 @@
                             </div>
                         {% endfor %}
                     {% endif %}
+
+                    {% if page.activity_type == 'past' and not page.cost %}
+                    <div class="row justify-content-center mt-5 mb-4">
+                        <div class="col-12 col-lg-8 text-center">
+                            <div class="card border-secondary border-2 shadow-sm">
+                                <div class="card-body p-4">
+                                    {% if language == 'en' %}
+                                        <p class="h5 text-secondary mb-0">This event has ended. We hope to see you next time!</p>
+                                    {% else %}
+                                        <p class="h5 text-secondary mb-0">活动已结束，欢迎下次参与！</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% elif page.cost %}
+                    <div id="activity-ticket-panel" class="row justify-content-center mt-5 mb-4"
+                         data-activity-id="{{ page.activity_id }}"
+                         data-is-past="{% if page.activity_type == 'past' %}1{% else %}0{% endif %}">
+                        <div class="col-12 col-lg-8 text-center">
+                            <div id="ticket-state-loading" class="card border-secondary shadow-sm">
+                                <div class="card-body p-4 text-muted small">
+                                    {% if language == 'en' %}Checking ticket status…{% else %}正在查询购票状态…{% endif %}
+                                </div>
+                            </div>
+                            <div id="ticket-state-purchased" class="card border-success border-2 shadow-sm" style="display: none;">
+                                <div class="card-body p-4">
+                                    <div class="text-success mb-2"><i class="fas fa-check-circle fa-2x"></i></div>
+                                    {% if language == 'en' %}
+                                        <h3 class="h5 text-success mb-2">You already have a ticket</h3>
+                                        <p class="text-muted small mb-0">Thank you for your purchase. Use the QR code on the payment success page for check-in.</p>
+                                    {% else %}
+                                        <h3 class="h5 text-success mb-2">您已购票</h3>
+                                        <p class="text-muted small mb-0">感谢购买。请使用支付成功页的电子门票二维码入场核验。</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% if page.activity_type != 'past' %}
+                            <div id="ticket-state-pay" class="card border-primary border-2 shadow-sm" style="display: none;">
+                                <div class="card-body p-4">
+                                    {% if language == 'en' %}
+                                        <h3 class="h5 text-primary mb-2">Register &amp; pay</h3>
+                                        <p class="text-muted small mb-3">Sign in on our site to complete payment for this event. You will receive a digital ticket after successful payment.</p>
+                                    {% else %}
+                                        <h3 class="h5 text-primary mb-2">报名参加 / 支付</h3>
+                                        <p class="text-muted small mb-3">请在网站登录客户账号后完成支付；支付成功后可获得电子门票二维码。</p>
+                                    {% endif %}
+                                    <a id="activity-pay-link" class="btn btn-primary btn-lg px-5"
+                                       href="{{ frontend_base_url }}/activity-checkout?activity_id={{ page.activity_id }}{% if language == 'en' %}&amp;lang=en{% endif %}">
+                                        {% if language == 'en' %}Continue to payment{% else %}前往支付{% endif %}
+                                    </a>
+                                </div>
+                            </div>
+                            {% endif %}
+                            {% if page.activity_type == 'past' %}
+                            <div id="ticket-state-ended" class="card border-secondary border-2 shadow-sm" style="display: none;">
+                                <div class="card-body p-4">
+                                    {% if language == 'en' %}
+                                        <p class="h5 text-secondary mb-0">This event has ended. We hope to see you next time!</p>
+                                    {% else %}
+                                        <p class="h5 text-secondary mb-0">活动已结束，欢迎下次参与！</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <script>
+                    (function () {
+                        var panel = document.getElementById('activity-ticket-panel');
+                        if (!panel) return;
+                        var isPast = panel.getAttribute('data-is-past') === '1';
+                        var aid = panel.getAttribute('data-activity-id') || '';
+                        var loading = document.getElementById('ticket-state-loading');
+                        var purchased = document.getElementById('ticket-state-purchased');
+                        var pay = document.getElementById('ticket-state-pay');
+                        var ended = document.getElementById('ticket-state-ended');
+                        function show(el) {
+                            if (loading) loading.style.display = el === loading ? 'block' : 'none';
+                            if (purchased) purchased.style.display = el === purchased ? 'block' : 'none';
+                            if (pay) pay.style.display = el === pay ? 'block' : 'none';
+                            if (ended) ended.style.display = el === ended ? 'block' : 'none';
+                        }
+                        fetch('/api/business/clients/activity-purchase-status/?activity_id=' + encodeURIComponent(aid), {
+                            credentials: 'same-origin',
+                            headers: { 'Accept': 'application/json' }
+                        }).then(function (r) {
+                            if (r.status === 401) {
+                                if (isPast) {
+                                    show(ended);
+                                } else {
+                                    show(pay);
+                                }
+                                return null;
+                            }
+                            return r.json();
+                        }).then(function (data) {
+                            if (!data) return;
+                            if (data.purchased) {
+                                show(purchased);
+                            } else if (isPast) {
+                                show(ended);
+                            } else {
+                                show(pay);
+                            }
+                        }).catch(function () {
+                            if (isPast) {
+                                show(ended);
+                            } else {
+                                show(pay);
+                            }
+                        });
+                    })();
+                    </script>
+                    {% endif %}
                 </div>
             </div>
         {% endblock content %}

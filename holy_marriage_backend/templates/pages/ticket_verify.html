@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% trans "Ticket verification" %} — Holy Marriage{% endblock %}
+
+{% block body %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-4 text-center">
+                    {% if valid %}
+                        <div class="text-success mb-3"><i class="fas fa-check-circle fa-3x"></i></div>
+                        <h1 class="h4 mb-3">{% trans "Valid ticket" %}</h1>
+                        <p class="text-muted mb-1">{% trans "Activity" %}</p>
+                        <p class="fw-semibold">{{ activity_title }}</p>
+                        <p class="small text-muted mb-0">{% trans "Event ID" %}: {{ activity_id }}</p>
+                        {% if paid_at %}
+                        <p class="small text-muted mt-2">{% trans "Paid at" %}: {{ paid_at }}</p>
+                        {% endif %}
+                    {% else %}
+                        <div class="text-danger mb-3"><i class="fas fa-times-circle fa-3x"></i></div>
+                        <h1 class="h4 mb-3">{% trans "Invalid or unknown ticket" %}</h1>
+                        <p class="text-muted small">{% trans "This QR code is not recognized or the ticket is not valid." %}</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

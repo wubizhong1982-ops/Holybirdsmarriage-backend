@@ -1,6 +1,5 @@
 from django.urls import path, include
-from rest_framework.routers import DefaultRouter
-from .views import ActivityPageViewSet, ClientNotesAPIView
+from .views import ClientNotesAPIView
 # 问题管理视图从 pages 应用导入
 from holy_marriage_backend.pages.views import (
     QuestionAPIView,
@@ -28,22 +27,29 @@ from .api.views import (
     client_my_answers,
     client_submit_answers,
     client_expectation_criteria,
+    client_expectation_criteria_answers,
     client_expectation_criteria_weights,
     postal_lookup,
     countries_list,
     checkout_membership,
+    checkout_supreme,
     confirm_membership,
+    featured_members,
+    match_by_expectations,
+    client_answer_profile,
     stripe_webhook,
+    checkout_activity,
+    confirm_activity_payment,
+    sync_auth_cookie,
+    activity_purchase_status,
+    my_activity_purchases,
 )
-
-router = DefaultRouter()
-router.register(r'activities', ActivityPageViewSet)
 
 app_name = 'business'
 urlpatterns = [
-    path('', include(router.urls)),
     # 客户端期望条件（择偶标准）权重 API，放前以免被其他路由或 Wagtail 兜底
     path('clients/expectation-criteria/', client_expectation_criteria, name='client_expectation_criteria'),
+    path('clients/expectation-criteria/answers/', client_expectation_criteria_answers, name='client_expectation_criteria_answers'),
     path('clients/expectation-criteria/weights/', client_expectation_criteria_weights, name='client_expectation_criteria_weights'),
     # 问题管理 API - 使用手动路由，不使用 ViewSet
     path('questions/', QuestionAPIView.as_view(), name='questions_api'),
@@ -64,6 +70,7 @@ urlpatterns = [
     path('clients/resend-verification/', client_resend_verification, name='client_resend_verification'),
     # 客户端列表 API
     path('clients/list/', client_list, name='client_list'),
+    path('clients/<uuid:client_id>/answer-profile/', client_answer_profile, name='client_answer_profile'),
     # 客户端问卷与答案 API（需客户 Token）
     path('clients/questionnaire-sections/', client_questionnaire_sections, name='client_questionnaire_sections'),
     path('clients/questions/', client_questions_by_section, name='client_questions_by_section'),
@@ -75,8 +82,16 @@ urlpatterns = [
     path('countries/', countries_list, name='countries_list'),
     # 会员付费 Stripe
     path('clients/checkout-membership/', checkout_membership, name='checkout_membership'),
+    path('clients/checkout-supreme/', checkout_supreme, name='checkout_supreme'),
     path('clients/confirm-membership/', confirm_membership, name='confirm_membership'),
+    path('clients/featured/', featured_members, name='featured_members'),
+    path('clients/match-by-expectations/', match_by_expectations, name='match_by_expectations'),
     path('stripe-webhook/', stripe_webhook, name='stripe_webhook'),
+    path('clients/checkout-activity/', checkout_activity, name='checkout_activity'),
+    path('clients/confirm-activity-payment/', confirm_activity_payment, name='confirm_activity_payment'),
+    path('clients/sync-auth-cookie/', sync_auth_cookie, name='sync_auth_cookie'),
+    path('clients/activity-purchase-status/', activity_purchase_status, name='activity_purchase_status'),
+    path('clients/my-activity-purchases/', my_activity_purchases, name='my_activity_purchases'),
     # 导出客户 Excel
     path('export-clients-excel/', ExportClientsExcelView.as_view(), name='export_clients_excel'),
     # 期望问卷问题 API

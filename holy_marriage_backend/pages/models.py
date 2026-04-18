@@ -510,3 +510,6 @@ class StaticPage(Page):
     def __str__(self):
         return self.title
 
+
+# 客户端静态内容（表由 SQL 创建，见 database/client_success_stories.sql）
+from .client_static_models import ClientSuccessStoriesMeta, ClientSuccessStoryItem  # noqa: E402,F401

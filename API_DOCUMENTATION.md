@@ -834,18 +834,22 @@ Authorization: Token <token_key>
 ]
 ```
 
-### 活动页面
+### 活动页面（ActivityPage）
+
+活动数据来自 Wagtail；**列表**与**详情**使用不同序列化器：列表为轻量字段（不含正文 StreamField），详情返回完整内容。统一使用站点**相对路径**字段 `path`（如 `/activities/ACT_20251024024542_c00c75d1/`），由前端按后端站点 origin 拼接完整 URL；**不再**返回 `full_url`。
+
+#### 列表
 
 **端点**: `GET /api/pages/activities/`
 
-**功能**: 获取活动页面列表（只读）。
+**功能**: 获取已发布活动列表（只读，轻量字段）。
 
-**权限**: 认证或只读
+**权限**: 认证或只读（未认证也可 GET）
 
 **查询参数**:
-- `activity_type` (string): 按活动类型筛选
-- `search` (string): 搜索标题、摘要、地点
-- `ordering` (string): 排序字段，如 `-start_date`
+- `activity_type` (string): 可选，`future`（精彩活动）或 `past`（往期活动）
+- `search` (string): 搜索 `title`、`title_en`、摘要、地点
+- `ordering` (string): 如 `start_date`、`-start_date`、`first_published_at`、`-first_published_at`
 
 **响应示例** (200 OK):
 ```json
@@ -855,31 +859,53 @@ Authorization: Token <token_key>
     "activity_id": "ACT_20251024024542_c00c75d1",
     "title": "春季活动",
     "title_en": "Spring Activity",
-    "slug": "spring-activity",
-    "activity_type": "workshop",
-    "summary": "活动摘要",
-    "summary_en": "Activity Summary",
-    "start_date": "2024-03-01",
-    "end_date": "2024-03-05",
-    "location": "北京",
-    "cost": 100.00,
-    "cover_image": "http://example.com/media/images/cover.jpg",
-    "content": "...",
-    "content_en": "...",
-    "first_published_at": "2024-01-01T00:00:00Z",
-    "last_published_at": "2024-01-01T00:00:00Z",
-    "full_url": "http://example.com/activities/ACT_20251024024542_c00c75d1/"
+    "slug": "ACT_20251024024542_c00c75d1",
+    "activity_type": "future",
+    "start_date": "2024-03-01T10:00:00+08:00",
+    "end_date": "2024-03-05T18:00:00+08:00",
+    "path": "/activities/ACT_20251024024542_c00c75d1/",
+    "cover_image_url": "/media/images/original_images/2025/03/01/cover_20250301_120000.jpg"
   }
 ]
 ```
 
-**端点**: `GET /api/business/activities/`
+**字段说明（列表）**:
+- `path`: Wagtail 页面相对路径，用于跳转后端托管的活动子页面。
+- `cover_image_url`: 封面图片 URL（可能为相对路径，需与站点 origin 拼接）；无封面时为 `null`。
 
-**功能**: 获取活动页面列表（业务 API，仅 JSON 响应）。
+#### 详情
 
-**权限**: 需要认证
+**端点**: `GET /api/pages/activities/{id}/`
 
-**响应格式**: 同上
+**功能**: 按 Wagtail 页面主键 `id` 获取单条活动完整数据（含 `content` / `content_en` 等）。
+
+**权限**: 认证或只读
+
+**响应示例** (200 OK):
+```json
+{
+  "id": 1,
+  "activity_id": "ACT_20251024024542_c00c75d1",
+  "title": "春季活动",
+  "title_en": "Spring Activity",
+  "slug": "ACT_20251024024542_c00c75d1",
+  "activity_type": "future",
+  "summary": "活动摘要",
+  "summary_en": "Activity Summary",
+  "start_date": "2024-03-01T10:00:00+08:00",
+  "end_date": "2024-03-05T18:00:00+08:00",
+  "location": "北京",
+  "cost": "100.00",
+  "cover_image": 42,
+  "content": [],
+  "content_en": [],
+  "first_published_at": "2024-01-01T00:00:00Z",
+  "last_published_at": "2024-01-01T00:00:00Z",
+  "path": "/activities/ACT_20251024024542_c00c75d1/"
+}
+```
+
+说明：`content` / `content_en` 为 Wagtail StreamField 的 JSON 结构；`cover_image` 为图片模型主键（整数）。
 
 ### 静态页面
 
@@ -1482,6 +1508,135 @@ Authorization: Token <token_key>
   ]
 }
 ```
+
+### 首页展示会员（精选）
+
+**端点**: `GET /api/business/clients/featured/`
+
+**功能**: 获取首页展示用会员列表，按「Supreme 特权会员（未过期）> 高级会员(Gold) > 次级会员(Silver) > 普通会员(Brown)」排序，返回前 30 个。仅返回最少展示用字段，供首页会员展示区使用。
+
+**权限**: 无需登录（`AllowAny`）。
+
+**请求**: 无查询参数，无需请求体。
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "display_name": "张三",
+      "avatar_url": "/media/images/xxx.fill-200x200.jpg"
+    },
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440001",
+      "display_name": "李四",
+      "avatar_url": null
+    }
+  ]
+}
+```
+
+**字段说明**:
+- `id`: 客户 UUID
+- `display_name`: 展示用名称（优先 first_name + last_name，否则 email 或 id）
+- `avatar_url`: 头像图片 URL（相对路径），无头像时为 `null`
+
+**排序规则**:
+- 仅当 `supreme_expires_at > 当前时间` 视为 Supreme，排在最前
+- 其次按 `membership_level` 降序：3(Gold) > 2(Silver) > 1(Brown)
+- 同等级之间顺序不保证
+
+**错误响应** (500):
+```json
+{
+  "success": false,
+  "error": "获取展示会员失败"
+}
+```
+
+---
+
+### 期望条件匹配
+
+**端点**: `GET /api/business/clients/match-by-expectations/`
+
+**功能**: 根据当前登录用户的期望条件（择偶标准）与其它用户的问卷答案计算匹配度，返回两种模式之一：仅 100% 匹配用户，或全部候选用户按匹配度排序。候选用户仅包含「至少有一条 ClientAnswers 记录」的客户，且不包含当前登录用户。
+
+**权限**: 需要客户 Token（已登录客户）。
+
+**请求头**:
+```
+Authorization: Token <client_token>
+```
+
+**查询参数**:
+- `only_perfect` (string, 可选，默认 `false`): `true` 时只返回匹配度 100% 的用户列表；`false` 时返回全部候选用户，按匹配度从高到低、再按 `created_at` 升序排序，完全不匹配（0%）排在最后。
+- `page` (integer, 可选，默认 1): 页码，用于分页。
+- `page_size` (integer, 可选，默认 9，最大 100): 每页条数。
+
+**响应** 包含 `data` 与 `pagination`（`page`、`page_size`、`total_count`、`total_pages`、`has_next`、`has_previous`）。
+
+**响应示例** (200 OK):
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440001",
+      "display_name": "李四",
+      "avatar_url": "/media/images/xxx.fill-200x200.jpg",
+      "match_score": 100
+    },
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440002",
+      "display_name": "王五",
+      "avatar_url": null,
+      "match_score": 67
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "page_size": 9,
+    "total_count": 28,
+    "total_pages": 4,
+    "has_next": true,
+    "has_previous": false
+  }
+}
+```
+
+**字段说明**:
+- `id`: 客户 UUID
+- `display_name`: 展示用名称（first_name + last_name 或 email）
+- `avatar_url`: 头像 URL，无则为 `null`
+- `match_score`: 匹配度，0–100 整数（加权：每条期望条件权重 1–5，匹配条目的权重和 / 总权重 * 100）
+
+**匹配规则摘要**:
+- 仅对当前用户已选入的期望条件（`ClientExpectationCriteriaWeight.weight >= 1`，最多 5 条）逐条与候选用户的当前答案（`ClientAnswers.is_current=True`）比较。
+- **integer**：期望为单值或范围，候选人答案落在范围内即该条匹配。
+- **range**：期望区间与候选人答案区间有重叠即匹配。
+- **single_choice / multi_choice**：值相等或候选答案在配置的 `covered_option_ids` 内即匹配。
+- 候选人某题无答案时，该条期望视为不匹配。
+
+**错误响应** (401):
+```json
+{
+  "success": false,
+  "error": "需要客户登录"
+}
+```
+
+**错误响应** (500):
+```json
+{
+  "success": false,
+  "error": "匹配失败"
+}
+```
+
+---
 
 ### 获取客户列表
 

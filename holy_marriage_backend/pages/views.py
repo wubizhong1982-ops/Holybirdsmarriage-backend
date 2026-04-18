@@ -19,8 +19,11 @@ import logging
 from datetime import datetime
 from .models import HomePage, ActivityPage, StaticPage, ContentModule, ActivitiesPage
 from .serializers import (
-    HomePageSerializer, ActivityPageSerializer, 
-    StaticPageSerializer, ContentModuleSerializer
+    HomePageSerializer,
+    ActivityPageSerializer,
+    ActivityPageListSerializer,
+    StaticPageSerializer,
+    ContentModuleSerializer,
 )
 
 # 导入问卷相关模型
@@ -873,12 +876,17 @@ class ActivityPageViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['activity_type']
-    search_fields = ['title', 'summary', 'location']
+    search_fields = ['title', 'title_en', 'summary', 'location']
     ordering_fields = ['start_date', 'first_published_at']
     ordering = ['-start_date']
-    
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return ActivityPageListSerializer
+        return ActivityPageSerializer
+
     def get_queryset(self):
-        return ActivityPage.objects.live().public()
+        return ActivityPage.objects.live().public().select_related('cover_image')
 
 
 class StaticPageViewSet(viewsets.ReadOnlyModelViewSet):
@@ -938,9 +946,18 @@ class ActivityPageDetailView(DetailView):
         return obj
     
     def get_context_data(self, **kwargs):
-        """添加语言上下文"""
+        """添加语言上下文与前端站点地址（活动购票跳转）"""
+        from django.conf import settings
+
         context = super().get_context_data(**kwargs)
-        context['language'] = self.kwargs.get('language', 'zh')  # 默认为中文
+        lang = self.request.GET.get("lang", self.request.GET.get("language", ""))
+        if lang in ("en", "zh"):
+            context["language"] = lang
+        else:
+            context["language"] = self.kwargs.get("language", "zh")
+        context["frontend_base_url"] = getattr(
+            settings, "FRONTEND_BASE_URL", "http://localhost:3000"
+        ).rstrip("/")
         return context
 
 
@@ -3138,4 +3155,37 @@ class AvailableQuestionsAPIView(LoginRequiredMixin, View):
             
         except Exception as e:
             return JsonResponse({'error': str(e)}, status=500)
+
+
+class TicketVerifyView(TemplateView):
+    """门票核验页（扫码打开，仅展示是否有效及活动信息，不含客户隐私）"""
+
+    template_name = "pages/ticket_verify.html"
+
+    def get_context_data(self, **kwargs):
+        from holy_marriage_backend.business.models import ClientActivityPurchase
+
+        context = super().get_context_data(**kwargs)
+        token = self.kwargs.get("ticket_token") or ""
+        purchase = (
+            ClientActivityPurchase.objects.filter(
+                ticket_token=token,
+                status=ClientActivityPurchase.Status.PAID,
+            )
+            .only("activity_id", "paid_at")
+            .first()
+        )
+        context["valid"] = purchase is not None
+        context["activity_id"] = purchase.activity_id if purchase else None
+        context["paid_at"] = purchase.paid_at if purchase else None
+        context["activity_title"] = None
+        if purchase:
+            try:
+                ap = ActivityPage.objects.live().public().get(
+                    activity_id=purchase.activity_id
+                )
+                context["activity_title"] = ap.title
+            except ActivityPage.DoesNotExist:
+                context["activity_title"] = purchase.activity_id
+        return context
 

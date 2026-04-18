@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4 client-static-hub">
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                <div>
+                    <h2 class="mb-1 fw-semibold" style="color: #e0e0e0; letter-spacing: 0.02em;">
+                        <i class="fas fa-mobile-alt me-2 text-info"></i>
+                        客户端静态内容
+                    </h2>
+                    <p class="mb-0 small" style="color: #a0aec0;">
+                        选择模块进入编辑；公开接口示例：<code>/api/pages/success-stories/</code>
+                    </p>
+                </div>
+                <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+                    <i class="fas fa-home me-1"></i>返回首页
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-md-8 col-lg-6">
+            <a href="{% url 'pages:client_static_success_stories_edit' %}" class="text-decoration-none hub-module-card d-block rounded-4 p-4 border h-100">
+                <div class="d-flex align-items-start justify-content-between gap-3">
+                    <div>
+                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3 hub-icon-wrap">
+                            <i class="fas fa-heart text-danger fs-4"></i>
+                        </span>
+                        <h3 class="h5 fw-semibold mb-2" style="color: #e2e8f0;">喜结良缘榜</h3>
+                        <p class="small mb-0" style="color: #a0aec0;">
+                            标题、统计文案、故事卡片（图片 URL、中英姓名与正文）
+                        </p>
+                    </div>
+                    <span class="btn btn-primary btn-sm rounded-pill align-self-center px-3">
+                        进入编辑 <i class="fas fa-chevron-right ms-1 small"></i>
+                    </span>
+                </div>
+            </a>
+        </div>
+    </div>
+</div>
+
+<style>
+  .client-static-hub .hub-module-card {
+    background: linear-gradient(155deg, #2d3748 0%, #252d3d 100%);
+    border-color: #4a5568 !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .client-static-hub .hub-module-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    border-color: rgba(99, 179, 237, 0.55) !important;
+  }
+  .client-static-hub .hub-icon-wrap {
+    width: 52px;
+    height: 52px;
+    background: rgba(239, 68, 68, 0.12);
+  }
+</style>
+{% endblock content %}

@@ -18,6 +18,7 @@ from .models import (
     Notes,
     ClientToken,
     ClientVerificationToken,
+    ClientActivityPurchase,
     QUESTION_TYPE_CHOICES,
     QUESTIONNAIRE_STATUS_CHOICES,
 )
@@ -38,6 +39,7 @@ __all__ = [
     'Notes',
     'ClientToken',
     'ClientVerificationToken',
+    'ClientActivityPurchase',
     'QUESTION_TYPE_CHOICES',
     'QUESTIONNAIRE_STATUS_CHOICES',
 ]

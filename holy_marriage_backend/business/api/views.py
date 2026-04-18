@@ -9,6 +9,7 @@ from holy_marriage_backend.business.models import (
     Clients,
     ClientToken,
     ClientVerificationToken,
+    ClientActivityPurchase,
     ClientProfiles,
     Questionnaires,
     QuestionnaireSections,
@@ -26,8 +27,9 @@ from .serializer import (
     ClientListSerializer
 )
 from django.core.paginator import Paginator
-from django.db import connection
-from django.db.models import Q
+from django.db import connection, transaction
+from django.db.models import Q, Case, When, Value, IntegerField
+from decimal import Decimal
 from django.db.utils import ProgrammingError
 import logging
 
@@ -75,11 +77,11 @@ def api_error_response(
 
 
 def get_client_token_from_request(request):
-    """从请求中提取客户Token"""
+    """从请求中提取客户 Token：优先 Authorization，其次 Cookie client_token（供 Wagtail 活动页等同源请求）"""
     auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    if not auth_header.startswith('Token '):
-        return None
-    return auth_header.replace('Token ', '')
+    if auth_header.startswith('Token '):
+        return auth_header.replace('Token ', '').strip() or None
+    return (request.COOKIES.get('client_token') or '').strip() or None
 
 
 def get_client_from_request(request):
@@ -228,18 +230,21 @@ def client_logout(request):
         token = ClientToken.objects.get(key=token_key)
         # 删除Token
         token.delete()
-        
-        return Response({
+        resp = Response({
             'success': True,
             'message': '退出登录成功'
         }, status=status.HTTP_200_OK)
-        
+        resp.delete_cookie('client_token', path='/')
+        return resp
+
     except ClientToken.DoesNotExist:
         # Token不存在也返回成功（幂等性）
-        return Response({
+        resp = Response({
             'success': True,
             'message': '退出登录成功'
         }, status=status.HTTP_200_OK)
+        resp.delete_cookie('client_token', path='/')
+        return resp
 
 
 @api_view(['GET', 'POST'])
@@ -327,6 +332,195 @@ def client_resend_verification(request):
             'success': False,
             'error': '该邮箱未注册'
         }, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def featured_members(request):
+    """
+    首页展示会员：按 Supreme（未过期）> 高级(Gold) > 次级(Silver) > 普通(Brown) 排序，返回前 30 个。
+    仅返回展示用字段：id, display_name, avatar_url。无需登录。
+    """
+    try:
+        now = timezone.now()
+        qs = (
+            Clients.objects.all()
+            .select_related('avatar')
+            .annotate(
+                is_supreme_active=Case(
+                    When(supreme_expires_at__gt=now, then=Value(1)),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                )
+            )
+            .order_by('-is_supreme_active', '-membership_level')[:30]
+        )
+        results = []
+        for client in qs:
+            display_name = (client.get_full_name() or '').strip() or (client.email or str(client.id))
+            avatar_url = None
+            if getattr(client, 'avatar', None) and client.avatar_id:
+                try:
+                    avatar_url = client.avatar.get_rendition('fill-200x200').url
+                except Exception:
+                    pass
+            results.append({
+                'id': str(client.id),
+                'display_name': display_name,
+                'avatar_url': avatar_url,
+            })
+        return Response({'success': True, 'data': results}, status=status.HTTP_200_OK)
+    except Exception as e:
+        logger.exception('featured_members failed: %s', e)
+        return Response({'success': False, 'error': '获取展示会员失败'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def match_by_expectations(request):
+    """
+    根据当前用户的期望条件匹配其它用户。
+    仅考虑至少有一条 ClientAnswers 的客户；排除当前登录用户。
+    only_perfect=true: 只返回匹配度 100% 的用户列表。
+    only_perfect=false: 返回全部候选用户，按匹配度降序、created_at 升序；完全不匹配在最后。
+    """
+    client, err = get_client_from_request(request)
+    if err is not None:
+        return err
+
+    only_perfect_raw = (request.GET.get('only_perfect') or 'false').strip().lower()
+    only_perfect = only_perfect_raw in ('true', '1', 'yes')
+    try:
+        page = max(1, int(request.GET.get('page', 1)))
+        page_size = max(1, min(100, int(request.GET.get('page_size', 9))))
+    except (ValueError, TypeError):
+        page = 1
+        page_size = 9
+
+    try:
+        # 当前用户选中的期望条件（weight >= 1）
+        weights_qs = (
+            ClientExpectationCriteriaWeight.objects.filter(
+                client_id=client.id,
+                weight__gte=1,
+            )
+            .select_related('expectation_reference', 'expectation_reference__referenced_question', 'expectation_reference__config')
+        )
+        criteria_rows = []
+        for w in weights_qs:
+            ref = w.expectation_reference
+            q = getattr(ref, 'referenced_question', None)
+            if not q:
+                continue
+            qtype = getattr(q, 'question_type', None) or ''
+            config = getattr(ref, 'config', None)
+            criteria_rows.append((w.weight, w.expectation_value, qtype, config, q.id))
+
+        # 候选用户：至少有一条当前答案，且排除自己
+        client_ids_with_answers = ClientAnswers.objects.filter(
+            is_current=True,
+        ).values_list('client_id', flat=True).distinct()
+        candidates = list(
+            Clients.objects.filter(id__in=client_ids_with_answers)
+            .exclude(id=client.id)
+            .select_related('avatar')
+            .order_by('created_at')
+        )
+
+        if not criteria_rows:
+            if only_perfect:
+                return Response({'success': True, 'data': [], 'pagination': {'page': 1, 'page_size': page_size, 'total_count': 0, 'total_pages': 0, 'has_next': False, 'has_previous': False}}, status=status.HTTP_200_OK)
+            results = []
+            for c in candidates:
+                display_name = (c.get_full_name() or '').strip() or (c.email or str(c.id))
+                avatar_url = None
+                if getattr(c, 'avatar', None) and c.avatar_id:
+                    try:
+                        avatar_url = c.avatar.get_rendition('fill-200x200').url
+                    except Exception:
+                        pass
+                results.append({
+                    'id': str(c.id),
+                    'display_name': display_name,
+                    'avatar_url': avatar_url,
+                    'match_score': 0,
+                })
+            total = len(results)
+            total_pages = (total + page_size - 1) // page_size if page_size else 0
+            start = (page - 1) * page_size
+            paginated = results[start:start + page_size]
+            return Response({
+                'success': True,
+                'data': paginated,
+                'pagination': {
+                    'page': page,
+                    'page_size': page_size,
+                    'total_count': total,
+                    'total_pages': total_pages,
+                    'has_next': page < total_pages,
+                    'has_previous': page > 1,
+                },
+            }, status=status.HTTP_200_OK)
+
+        question_ids = [row[4] for row in criteria_rows]
+        candidate_ids = [c.id for c in candidates]
+        answers_qs = ClientAnswers.objects.filter(
+            client_id__in=candidate_ids,
+            question_id__in=question_ids,
+            is_current=True,
+        )
+        answers_by_client = {}
+        for a in answers_qs:
+            answers_by_client.setdefault(a.client_id, {})[a.question_id] = a
+
+        scored = []
+        for c in candidates:
+            ans_map = answers_by_client.get(c.id) or {}
+            score = _compute_match_score(criteria_rows, ans_map)
+            scored.append((c, score))
+
+        if only_perfect:
+            scored = [(c, s) for c, s in scored if s == 100]
+        else:
+            scored.sort(key=lambda x: (-x[1], x[0].created_at or timezone.now()))
+
+        results = []
+        for c, score in scored:
+            display_name = (c.get_full_name() or '').strip() or (c.email or str(c.id))
+            avatar_url = None
+            if getattr(c, 'avatar', None) and c.avatar_id:
+                try:
+                    avatar_url = c.avatar.get_rendition('fill-200x200').url
+                except Exception:
+                    pass
+            results.append({
+                'id': str(c.id),
+                'display_name': display_name,
+                'avatar_url': avatar_url,
+                'match_score': score,
+            })
+
+        total = len(results)
+        total_pages = (total + page_size - 1) // page_size if page_size else 0
+        start = (page - 1) * page_size
+        paginated = results[start:start + page_size]
+        return Response({
+            'success': True,
+            'data': paginated,
+            'pagination': {
+                'page': page,
+                'page_size': page_size,
+                'total_count': total,
+                'total_pages': total_pages,
+                'has_next': page < total_pages,
+                'has_previous': page > 1,
+            },
+        }, status=status.HTTP_200_OK)
+    except Exception as e:
+        logger.exception('match_by_expectations failed: %s', e)
+        return Response({'success': False, 'error': '匹配失败'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @api_view(['GET'])
@@ -483,6 +677,201 @@ def client_list(request):
             'error': '获取客户列表失败'
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+
+def _build_client_answer_profile(client: Clients):
+    """
+    聚合某个客户的关键信息和问卷答案，用于前端“查看详情”文案展示。
+    按业务含义将若干题目归类到：个人信息 / 身体状况 / 个人能力 / 经济基础 / 兴趣爱好。
+    """
+    # 基础个人信息
+    profile = ClientProfiles.objects.filter(client=client).first()
+    display_name = (client.get_full_name() or '').strip() or (client.email or str(client.id))
+    avatar_url = None
+    if getattr(client, "avatar", None) and client.avatar_id:
+        try:
+            avatar_url = client.avatar.get_rendition("fill-200x200").url
+        except Exception:
+            avatar_url = None
+
+    sections = {
+        "personal": {"key": "personal", "title": "个人信息", "items": []},
+        "health": {"key": "health", "title": "身体状况", "items": []},
+        "ability": {"key": "ability", "title": "个人能力", "items": []},
+        "economy": {"key": "economy", "title": "经济基础", "items": []},
+        "interest": {"key": "interest", "title": "兴趣爱好", "items": []},
+    }
+
+    # 1) 个人信息来自 profile
+    if profile:
+        if profile.age is not None:
+            sections["personal"]["items"].append(
+                {"label": "年龄", "value": f"{profile.age} 岁"}
+            )
+        if profile.gender:
+            gender_map = {"male": "男", "female": "女"}
+            sections["personal"]["items"].append(
+                {"label": "性别", "value": gender_map.get(profile.gender, profile.gender)}
+            )
+        location = " ".join(
+            [x for x in [profile.country or "", profile.city or ""] if x]
+        ).strip()
+        if location:
+            sections["personal"]["items"].append(
+                {"label": "所在地区", "value": location}
+            )
+
+    # 2) 问卷答案：只看当前答案
+    answers = (
+        ClientAnswers.objects.filter(client_id=client.id, is_current=True)
+        .select_related("question")
+    )
+
+    # 常用问题 id 映射到分组与展示 label（只覆盖关心的部分，其余可以忽略）
+    qmap = {
+        # 经济基础
+        "5fdab1e9-61fa-458a-8c86-85dd1a6bf77d": ("economy", "年收入"),  # integer
+        "c8a37cc3-0dd1-4390-9aa2-1b89240d3084": ("economy", "房产"),
+        "2877c994-8fbb-4bae-8122-e56a260324cc": ("economy", "存款"),
+        # 身体状况
+        "9417c7b0-7646-4b52-a2f6-1c5039bfe5be": ("health", "是否有慢性病"),
+        "e6090069-ef5e-42ab-84b5-a015eb0f5616": ("health", "是否吸烟"),
+        "a8620d1a-4b57-4c28-838e-1013e9653e9f": ("health", "是否吸毒（包括大麻）"),
+        "2dac0e29-a265-4564-afa2-655b1b9a0099": ("health", "是否经常锻炼"),
+        # 个人能力（粗分：愿意承担家务、做饭等）
+        "b526a957-2b7b-464d-b5ba-6f356ddc4738": ("ability", "愿意承担家务比重"),
+        "48cd29f9-ef76-4b8a-8f40-8e2a29a17e4f": ("ability", "为家人做饭频率"),
+        # 兴趣爱好
+        "942bb555-3935-485d-8198-8acd530332fe": ("interest", "最喜欢的运动"),
+        "9f8a81b6-0f70-46ba-9a1b-9f63beb60328": ("interest", "最喜欢的电影"),
+        "5f76e932-aecf-4e0f-80a4-1fd725fd0dbe": ("interest", "最喜欢的电视剧"),
+        "8d532592-1932-418f-bd37-2ce8e9586a01": ("interest", "最喜欢的歌"),
+        "12cb1fef-ea78-4e68-9f2c-2858ddd2eb63": ("interest", "是否养宠物"),
+    }
+
+    for a in answers:
+        qid = str(a.question_id)
+        if qid not in qmap:
+            continue
+        section_key, label = qmap[qid]
+        value = _format_answer_display(a)
+        sections[section_key]["items"].append({"label": label, "value": value})
+
+    # 只返回有内容的分组
+    non_empty_sections = [
+        s for s in sections.values() if s["items"]
+    ]
+    return {
+        "id": str(client.id),
+        "display_name": display_name,
+        "avatar_url": avatar_url,
+        "sections": non_empty_sections,
+    }
+
+
+def _profile_field_from_question_config(question):
+    """读取 questions.config.profile_field，仅允许映射到 client_profiles 的已知字段。"""
+    cfg = getattr(question, "config", None)
+    if not isinstance(cfg, dict):
+        return None
+    pf = cfg.get("profile_field")
+    if pf in ("income", "age"):
+        return pf
+    return None
+
+
+def _sync_client_profile_from_answer(client, question, answer_type, num_value, now):
+    """
+    当题目 config 含 profile_field 时，将本题答案写入 client_profiles。
+    当前支持：integer + income（写入 income）、integer + age（写入 age，并按 config min/max 与 1–150 裁剪）。
+    """
+    pf = _profile_field_from_question_config(question)
+    if not pf or answer_type != "integer":
+        return
+
+    profile = ClientProfiles.objects.filter(client_id=client.id).first()
+
+    if num_value is None:
+        if profile is None:
+            return
+        if pf == "income":
+            profile.income = None
+            profile.save(update_fields=["income"])
+        else:
+            profile.age = None
+            profile.save(update_fields=["age"])
+        return
+
+    profile, _created = ClientProfiles.objects.get_or_create(
+        client=client,
+        defaults={"created_at": now},
+    )
+
+    if pf == "income":
+        profile.income = Decimal(str(num_value))
+        profile.save(update_fields=["income"])
+        return
+
+    age = int(round(float(num_value)))
+    cfg = question.config if isinstance(question.config, dict) else {}
+    mn = cfg.get("min")
+    mx = cfg.get("max")
+    if isinstance(mn, (int, float)):
+        age = max(age, int(mn))
+    if isinstance(mx, (int, float)):
+        age = min(age, int(mx))
+    age = max(1, min(150, age))
+    profile.age = age
+    profile.save(update_fields=["age"])
+
+
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def client_answer_profile(request, client_id):
+    """
+    获取指定客户的聚合问卷信息：个人信息 / 身体状况 / 个人能力 / 经济基础 / 兴趣爱好。
+    用于前端“查看详情”弹窗的纯文本展示。
+    支持客户 Token 或员工登录访问（沿用 client_list 的鉴权逻辑）。
+    """
+    # 认证：先看客户 Token，再看员工 user
+    token_key = get_client_token_from_request(request)
+    client_token_valid = False
+    if token_key:
+        try:
+            token = ClientToken.objects.get(key=token_key)
+            if token.expires_at and token.expires_at < timezone.now():
+                return Response(
+                    {
+                        "success": False,
+                        "error": "Token已过期，请重新登录",
+                    },
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+            client_token_valid = True
+        except ClientToken.DoesNotExist:
+            pass
+    if not client_token_valid and not request.user.is_authenticated:
+        return Response(
+            {
+                "success": False,
+                "error": "未提供有效的认证Token",
+            },
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    try:
+        client_obj = Clients.objects.get(id=client_id, status="active")
+    except Clients.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "error": "未找到该客户",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    payload = _build_client_answer_profile(client_obj)
+    return Response({"success": True, "data": payload}, status=status.HTTP_200_OK)
 
 # ---------- 客户端问卷与答案 API（需客户 Token） ----------
 
@@ -843,6 +1232,107 @@ def _build_expectation_config(config):
     return out if out else None
 
 
+def _single_criterion_match(expectation_value, question_type, candidate_answer, config):
+    """
+    判断单条期望是否与候选人答案匹配。
+    candidate_answer 为 ClientAnswers 或 None（无答案视为不匹配）。
+    """
+    if not expectation_value or candidate_answer is None:
+        return False
+    qtype = (question_type or '').strip()
+    if qtype == 'integer':
+        try:
+            cand_n = float(candidate_answer.num_value) if candidate_answer.num_value is not None else None
+        except (TypeError, ValueError):
+            return False
+        if cand_n is None:
+            return False
+        if 'value' in expectation_value:
+            try:
+                v = float(expectation_value['value'])
+                return cand_n == v
+            except (TypeError, ValueError):
+                return False
+        if 'min' in expectation_value and 'max' in expectation_value:
+            try:
+                lo = float(expectation_value['min'])
+                hi = float(expectation_value['max'])
+                return lo <= cand_n <= hi
+            except (TypeError, ValueError):
+                return False
+        return False
+    if qtype == 'range':
+        try:
+            ex_min = float(expectation_value.get('min'))
+            ex_max = float(expectation_value.get('max'))
+        except (TypeError, ValueError):
+            return False
+        cand_min = candidate_answer.range_min
+        cand_max = candidate_answer.range_max
+        if cand_min is None or cand_max is None:
+            return False
+        try:
+            cand_min, cand_max = float(cand_min), float(cand_max)
+        except (TypeError, ValueError):
+            return False
+        return not (ex_max < cand_min or cand_max < ex_min)
+    if qtype == 'single_choice':
+        cand_v = candidate_answer.json_value
+        exp_v = expectation_value.get('value')
+        if cand_v == exp_v:
+            return True
+        if config and getattr(config, 'custom_options', None) and exp_v is not None:
+            for opt in (config.custom_options or []):
+                covered = opt.get('covered_option_ids') or []
+                if cand_v in covered or (isinstance(cand_v, str) and cand_v in covered):
+                    return True
+        return False
+    if qtype == 'multi_choice':
+        cand_v = candidate_answer.json_value
+        exp_vs = expectation_value.get('values')
+        if not isinstance(exp_vs, list):
+            exp_vs = [exp_vs] if exp_vs is not None else []
+        if not isinstance(cand_v, list):
+            cand_v = [cand_v] if cand_v is not None else []
+        if set(exp_vs) & set(cand_v):
+            return True
+        if config and getattr(config, 'custom_options', None):
+            for opt in (config.custom_options or []):
+                covered = set(opt.get('covered_option_ids') or [])
+                if covered & set(cand_v):
+                    return True
+        return False
+    if qtype == 'short_text':
+        cand_v = (candidate_answer.text_value or '').strip()
+        exp_v = expectation_value.get('value')
+        if exp_v is None or exp_v == '':
+            return True
+        return cand_v == str(exp_v).strip()
+    return False
+
+
+def _compute_match_score(criteria_rows, candidate_answers_by_question):
+    """
+    criteria_rows: list of (weight, expectation_value, question_type, config, question_id)
+    candidate_answers_by_question: dict question_id -> ClientAnswers
+    返回 0-100 整数。
+    """
+    if not criteria_rows:
+        return 0
+    total_weight = 0
+    matched_weight = 0
+    for weight, exp_val, qtype, config, question_id in criteria_rows:
+        if weight <= 0:
+            continue
+        total_weight += weight
+        ans = candidate_answers_by_question.get(question_id)
+        if _single_criterion_match(exp_val, qtype, ans, config):
+            matched_weight += weight
+    if total_weight == 0:
+        return 0
+    return int(round(100 * matched_weight / total_weight))
+
+
 @api_view(['GET'])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -908,6 +1398,7 @@ def client_expectation_criteria(request):
                 'prompt_en': prompt_en or prompt,
                 'question_type': question_type,
                 'expectation_config': expectation_config,
+                'is_required': getattr(q, 'is_required', True),
             }
             w = weight_by_ref.get(str(ref.id))
             if w is not None:
@@ -930,6 +1421,145 @@ def client_expectation_criteria(request):
             request=request,
             view_name='client_expectation_criteria',
         )
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def client_expectation_criteria_answers(request):
+    """
+    保存当前客户对所有期望题目的答案（仅更新 expectation_value，不改变权重）。
+    Body: { "answers": [ { "expectation_reference_id": "<uuid>", "answer_type": "...", "value": ... } ] }
+    value 规则与 client_submit_answers 一致。
+    """
+    import uuid as uuid_module
+
+    client, err = get_client_from_request(request)
+    if err is not None:
+        return err
+
+    if not request.data or not isinstance(request.data, dict):
+        return Response({
+            'success': False,
+            'error': '请求体必须为 JSON 对象',
+            'error_code': 'INVALID_BODY',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    answers_payload = request.data.get('answers')
+    if not isinstance(answers_payload, list):
+        return Response({
+            'success': False,
+            'error': 'answers 必须为数组',
+            'error_code': 'INVALID_ANSWERS_FORMAT',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    now = timezone.now()
+    saved = 0
+    errors = []
+
+    for idx, item in enumerate(answers_payload):
+        if not isinstance(item, dict):
+            errors.append({'index': idx, 'error': '答案项必须为对象', 'error_code': 'INVALID_ANSWER_ITEM'})
+            continue
+        ref_id = item.get('expectation_reference_id')
+        atype = item.get('answer_type')
+        value = item.get('value')
+        if not ref_id:
+            errors.append({'index': idx, 'error': '缺少 expectation_reference_id', 'error_code': 'MISSING_REF_ID'})
+            continue
+        try:
+            ref_uuid = uuid_module.UUID(str(ref_id))
+        except (ValueError, TypeError):
+            errors.append({'index': idx, 'expectation_reference_id': str(ref_id), 'error': 'expectation_reference_id 格式无效', 'error_code': 'INVALID_REF_ID'})
+            continue
+        try:
+            ref = ExpectationQuestionReference.objects.select_related('referenced_question').get(id=ref_uuid)
+        except ExpectationQuestionReference.DoesNotExist:
+            errors.append({'index': idx, 'expectation_reference_id': str(ref_id), 'error': '期望引用不存在', 'error_code': 'REF_NOT_FOUND'})
+            continue
+
+        question = ref.referenced_question
+        qtype = getattr(question, 'question_type', None)
+        if atype != qtype:
+            errors.append({
+                'index': idx,
+                'expectation_reference_id': str(ref_id),
+                'error': f'答案类型与题目类型不一致: 期望 {qtype}',
+                'error_code': 'ANSWER_TYPE_MISMATCH',
+            })
+            continue
+
+        # 解析 value 为 expectation_value 结构
+        if atype == 'short_text':
+            expectation_value = {'value': str(value).strip() if value is not None else ''}
+        elif atype == 'integer':
+            # 期望问卷中，integer 题型既可能是单值，也可能以 {min,max} 形式表示范围
+            if isinstance(value, dict) and 'min' in value and 'max' in value:
+                try:
+                    expectation_value = {
+                        'min': float(value['min']),
+                        'max': float(value['max']),
+                    }
+                except (TypeError, ValueError):
+                    errors.append({'index': idx, 'expectation_reference_id': str(ref_id), 'error': '整数范围题 min/max 须为数字', 'error_code': 'INVALID_INTEGER_RANGE_VALUE'})
+                    continue
+            else:
+                try:
+                    n = float(value) if value is not None else None
+                    expectation_value = {'value': n} if n is not None else None
+                except (TypeError, ValueError):
+                    errors.append({'index': idx, 'expectation_reference_id': str(ref_id), 'error': '整数题答案须为数字', 'error_code': 'INVALID_INTEGER_VALUE'})
+                    continue
+        elif atype == 'range':
+            if isinstance(value, dict) and 'min' in value and 'max' in value:
+                try:
+                    expectation_value = {'min': float(value['min']), 'max': float(value['max'])}
+                except (TypeError, ValueError):
+                    errors.append({'index': idx, 'expectation_reference_id': str(ref_id), 'error': '范围题 min/max 须为数字', 'error_code': 'INVALID_RANGE_VALUE'})
+                    continue
+            else:
+                errors.append({'index': idx, 'expectation_reference_id': str(ref_id), 'error': '范围题答案须为 { min, max } 对象', 'error_code': 'INVALID_RANGE_FORMAT'})
+                continue
+        elif atype in ('single_choice', 'multi_choice'):
+            if atype == 'single_choice':
+                expectation_value = {'value': value} if value is not None else None
+            else:
+                expectation_value = {'values': value if isinstance(value, list) else ([value] if value is not None else [])}
+            if value is not None and not isinstance(value, (list, dict, str, int, float)):
+                errors.append({'index': idx, 'expectation_reference_id': str(ref_id), 'error': '选择题答案须为可序列化的 JSON', 'error_code': 'INVALID_CHOICE_VALUE'})
+                continue
+        else:
+            errors.append({'index': idx, 'expectation_reference_id': str(ref_id), 'error': f'不支持的答案类型: {atype}', 'error_code': 'UNSUPPORTED_ANSWER_TYPE'})
+            continue
+
+        existing = ClientExpectationCriteriaWeight.objects.filter(
+            client_id=client.id,
+            expectation_reference_id=ref_uuid,
+        ).first()
+        if existing:
+            existing.expectation_value = expectation_value
+            existing.updated_at = now
+            existing.save(update_fields=['expectation_value', 'updated_at'])
+            saved += 1
+        else:
+            # 新建记录时 weight=0（已答题未选入权重），之后在权重页由用户选择并设 1-5
+            ClientExpectationCriteriaWeight.objects.create(
+                id=uuid_module.uuid4(),
+                client_id=client.id,
+                expectation_reference_id=ref_uuid,
+                weight=0,
+                expectation_value=expectation_value,
+                created_at=now,
+                updated_at=now,
+            )
+            saved += 1
+
+    return Response({
+        'success': True,
+        'message': f'已保存 {saved} 条期望答案',
+        'saved_count': saved,
+        'errors': errors if errors else None,
+    }, status=status.HTTP_200_OK)
 
 
 @api_view(['PUT'])
@@ -1044,17 +1674,38 @@ def client_expectation_criteria_weights(request):
 
     now = timezone.now()
     try:
-        ClientExpectationCriteriaWeight.objects.filter(client_id=client.id).delete()
+        existing_weights = {
+            str(w.expectation_reference_id): w
+            for w in ClientExpectationCriteriaWeight.objects.filter(client_id=client.id)
+        }
+        payload_ref_ids = [ref_uuid for ref_uuid, _, _ in rows]
         for ref_uuid, weight, expectation_value in rows:
-            ClientExpectationCriteriaWeight.objects.create(
-                id=uuid_module.uuid4(),
-                client_id=client.id,
-                expectation_reference_id=ref_uuid,
-                weight=weight,
-                expectation_value=expectation_value,
-                created_at=now,
-                updated_at=now,
-            )
+            existing = existing_weights.get(str(ref_uuid))
+            if existing:
+                existing.weight = weight
+                if expectation_value is not None:
+                    existing.expectation_value = expectation_value
+                existing.updated_at = now
+                existing.save(
+                    update_fields=['weight', 'expectation_value', 'updated_at']
+                    if expectation_value is not None
+                    else ['weight', 'updated_at']
+                )
+            else:
+                ClientExpectationCriteriaWeight.objects.create(
+                    id=uuid_module.uuid4(),
+                    client_id=client.id,
+                    expectation_reference_id=ref_uuid,
+                    weight=weight,
+                    expectation_value=expectation_value,
+                    created_at=now,
+                    updated_at=now,
+                )
+
+        # 未出现在本次 payload 中的记录设为 weight=0（已答题未选入）
+        ClientExpectationCriteriaWeight.objects.filter(
+            client_id=client.id,
+        ).exclude(expectation_reference_id__in=payload_ref_ids).update(weight=0, updated_at=now)
     except Exception as e:
         logger.exception("client_expectation_criteria_weights save: %s", e)
         return api_error_response(
@@ -1075,11 +1726,13 @@ def client_expectation_criteria_weights(request):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@transaction.atomic
 def client_submit_answers(request):
     """
     提交或更新当前客户在某章节下的答案。
     Body: { "section_id": "<uuid>", "answers": [ { "question_id": "<uuid>", "answer_type": "...", "value": ... } ] }
     value 类型：short_text 为字符串；integer/range 为数字或 { min, max }；single_choice/multi_choice 为选项值或数组。
+    若题目 questions.config 含 profile_field（见项目 README），会将 integer 答案同步到 client_profiles。
     """
     import uuid as uuid_module
 
@@ -1213,6 +1866,7 @@ def client_submit_answers(request):
             existing.updated_at = now
             existing.save(update_fields=['text_value', 'num_value', 'range_min', 'range_max', 'json_value', 'updated_at'])
             saved += 1
+            _sync_client_profile_from_answer(client, question, atype, num_value, now)
         else:
             # 将同题目的旧 is_current 置为 False
             ClientAnswers.objects.filter(
@@ -1237,6 +1891,7 @@ def client_submit_answers(request):
                 updated_at=now,
             )
             saved += 1
+            _sync_client_profile_from_answer(client, question, atype, num_value, now)
 
     # 更新本章节进度：next_unanswered_order、progress_pct、status
     try:
@@ -1479,6 +2134,39 @@ def checkout_membership(request):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+def checkout_supreme(request):
+    """
+    创建特权会员一次性支付 Checkout Session。
+    需要客户 Token。返回 checkout_url 供前端跳转。
+    """
+    token_key = get_client_token_from_request(request)
+    if not token_key:
+        return Response({'success': False, 'error': '需要客户登录'}, status=status.HTTP_401_UNAUTHORIZED)
+    try:
+        token = ClientToken.objects.get(key=token_key)
+        if token.expires_at and token.expires_at < timezone.now():
+            return Response({'success': False, 'error': 'Token已过期'}, status=status.HTTP_401_UNAUTHORIZED)
+        client = token.client
+    except ClientToken.DoesNotExist:
+        return Response({'success': False, 'error': '无效Token'}, status=status.HTTP_401_UNAUTHORIZED)
+
+    try:
+        from .stripe_service import create_checkout_session_supreme
+        session = create_checkout_session_supreme(client)
+        return Response({
+            'success': True,
+            'checkout_url': session.url,
+            'session_id': session.id,
+        }, status=status.HTTP_200_OK)
+    except ValueError as e:
+        return Response({'success': False, 'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        return Response({'success': False, 'error': '创建支付失败'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
 def confirm_membership(request):
     """
     支付成功页备用：根据 Stripe session_id 同步会员等级。
@@ -1502,7 +2190,7 @@ def confirm_membership(request):
 
     import stripe
     from django.conf import settings
-    from .stripe_service import set_membership_after_payment
+    from .stripe_service import set_membership_after_payment, set_supreme_after_payment
     stripe.api_key = settings.STRIPE_SECRET_KEY
     try:
         session = stripe.checkout.Session.retrieve(session_id)
@@ -1517,6 +2205,17 @@ def confirm_membership(request):
         return Response({'success': False, 'error': '该支付不属于当前账户'}, status=status.HTTP_403_FORBIDDEN)
 
     metadata = session.get('metadata') or {}
+    if metadata.get('type') == 'supreme':
+        set_supreme_after_payment(client)
+        client.refresh_from_db()
+        expires_at = client.supreme_expires_at
+        return Response({
+            'success': True,
+            'message': '特权会员已开通',
+            'supreme_activated': True,
+            'supreme_expires_at': expires_at.isoformat() if expires_at else None,
+        }, status=status.HTTP_200_OK)
+
     membership_level = int(metadata.get('membership_level') or 0)
     plan = (metadata.get('plan') or '').strip()
     if membership_level not in (2, 3):
@@ -1529,6 +2228,283 @@ def confirm_membership(request):
     subscription_id = session.get('subscription')
     set_membership_after_payment(client, membership_level, plan, subscription_id=subscription_id)
     return Response({'success': True, 'message': '会员已更新'}, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def checkout_activity(request):
+    """
+    创建活动门票 Stripe Checkout Session。需客户 Token。
+    Body: { "activity_id": "ACT_..." }
+    """
+    token_key = get_client_token_from_request(request)
+    if not token_key:
+        return Response({'success': False, 'error': '需要客户登录'}, status=status.HTTP_401_UNAUTHORIZED)
+    try:
+        token = ClientToken.objects.get(key=token_key)
+        if token.expires_at and token.expires_at < timezone.now():
+            return Response({'success': False, 'error': 'Token已过期'}, status=status.HTTP_401_UNAUTHORIZED)
+        client = token.client
+    except ClientToken.DoesNotExist:
+        return Response({'success': False, 'error': '无效Token'}, status=status.HTTP_401_UNAUTHORIZED)
+
+    activity_id = (request.data.get('activity_id') or '').strip()
+    if not activity_id:
+        return Response({'success': False, 'error': '缺少 activity_id'}, status=status.HTTP_400_BAD_REQUEST)
+
+    from holy_marriage_backend.pages.models import ActivityPage
+    try:
+        page = ActivityPage.objects.live().public().get(activity_id=activity_id)
+    except ActivityPage.DoesNotExist:
+        return Response({'success': False, 'error': '活动不存在或未发布'}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        from .stripe_service import create_checkout_session_activity
+        session = create_checkout_session_activity(client, page)
+        return Response({
+            'success': True,
+            'checkout_url': session.url,
+            'session_id': session.id,
+        }, status=status.HTTP_200_OK)
+    except ValueError as e:
+        return Response({'success': False, 'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    except Exception:
+        logger.exception("checkout_activity failed")
+        return Response({'success': False, 'error': '创建支付失败'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def confirm_activity_payment(request):
+    """
+    活动门票支付成功页：根据 session_id 幂等确认订单（Webhook 未到时备用）。
+    需客户 Token，且 session 须为当前客户的活动支付。
+    """
+    token_key = get_client_token_from_request(request)
+    if not token_key:
+        return Response({'success': False, 'error': '需要客户登录'}, status=status.HTTP_401_UNAUTHORIZED)
+    try:
+        token = ClientToken.objects.get(key=token_key)
+        if token.expires_at and token.expires_at < timezone.now():
+            return Response({'success': False, 'error': 'Token已过期'}, status=status.HTTP_401_UNAUTHORIZED)
+        client = token.client
+    except ClientToken.DoesNotExist:
+        return Response({'success': False, 'error': '无效Token'}, status=status.HTTP_401_UNAUTHORIZED)
+
+    session_id = (request.data.get('session_id') or request.query_params.get('session_id') or '').strip()
+    if not session_id:
+        return Response({'success': False, 'error': '缺少 session_id'}, status=status.HTTP_400_BAD_REQUEST)
+
+    import stripe
+    from django.conf import settings
+    from .stripe_service import finalize_activity_purchase_from_stripe_session
+
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    try:
+        session = stripe.checkout.Session.retrieve(session_id)
+    except Exception:
+        return Response({'success': False, 'error': '无效的 session_id 或 Stripe 请求失败'}, status=status.HTTP_400_BAD_REQUEST)
+
+    metadata = dict(session.metadata) if getattr(session, "metadata", None) else {}
+    if metadata.get('type') != 'activity':
+        return Response({'success': False, 'error': '该笔支付不是活动门票'}, status=status.HTTP_400_BAD_REQUEST)
+
+    ref_id = getattr(session, "client_reference_id", None) or metadata.get('client_id')
+    if not ref_id or str(client.id) != str(ref_id):
+        return Response({'success': False, 'error': '该支付不属于当前账户'}, status=status.HTTP_403_FORBIDDEN)
+
+    if getattr(session, "payment_status", None) != 'paid':
+        return Response({'success': False, 'error': '支付尚未完成'}, status=status.HTTP_400_BAD_REQUEST)
+
+    session_payload = {
+        "id": session.id,
+        "metadata": metadata,
+        "payment_status": session.payment_status,
+        "payment_intent": session.payment_intent,
+    }
+    finalize_activity_purchase_from_stripe_session(session_payload)
+
+    purchase = ClientActivityPurchase.objects.filter(
+        stripe_checkout_session_id=session_id,
+        client=client,
+    ).first()
+    if not purchase or purchase.status != ClientActivityPurchase.Status.PAID:
+        return Response({'success': False, 'error': '订单确认失败，请稍后重试或联系客服'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    backend = getattr(settings, 'BACKEND_PUBLIC_URL', 'http://localhost:8000').rstrip('/')
+    verify_url = f"{backend}/ticket/{purchase.ticket_token}/"
+
+    return Response({
+        'success': True,
+        'activity_id': purchase.activity_id,
+        'paid_at': purchase.paid_at.isoformat() if purchase.paid_at else None,
+        'verify_url': verify_url,
+        'ticket_token': purchase.ticket_token,
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def sync_auth_cookie(request):
+    """
+    将客户 Token 写入后端域名下的 Cookie，便于 Wagtail 活动页等同源请求携带身份。
+    仅接受 Authorization: Token（不接受仅凭 Cookie），避免误循环。
+    """
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    if not auth_header.startswith('Token '):
+        return Response(
+            {'success': False, 'error': '需要 Authorization: Token'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    token_key = auth_header.replace('Token ', '').strip()
+    if not token_key:
+        return Response(
+            {'success': False, 'error': '空 Token'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        tok = ClientToken.objects.get(key=token_key)
+        if tok.expires_at and tok.expires_at < timezone.now():
+            return Response(
+                {'success': False, 'error': 'Token已过期'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+    except ClientToken.DoesNotExist:
+        return Response(
+            {'success': False, 'error': '无效Token'},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    from django.conf import settings as dj_settings
+
+    resp = Response({'success': True})
+    secure = getattr(dj_settings, 'SESSION_COOKIE_SECURE', False)
+    resp.set_cookie(
+        'client_token',
+        token_key,
+        max_age=30 * 24 * 60 * 60,
+        path='/',
+        samesite='Lax',
+        secure=bool(secure),
+    )
+    return resp
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def activity_purchase_status(request):
+    """
+    查询当前客户是否已购买指定活动（已支付）。
+    支持 Authorization: Token 或 Cookie client_token（同源）。
+    """
+    activity_id = (request.GET.get('activity_id') or '').strip()
+    if not activity_id:
+        return Response(
+            {'success': False, 'error': '缺少 activity_id'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    token_key = get_client_token_from_request(request)
+    if not token_key:
+        return Response(
+            {
+                'success': True,
+                'authenticated': False,
+                'purchased': False,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    try:
+        tok = ClientToken.objects.get(key=token_key)
+        if tok.expires_at and tok.expires_at < timezone.now():
+            return Response(
+                {'success': False, 'error': 'Token已过期'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        client = tok.client
+    except ClientToken.DoesNotExist:
+        return Response(
+            {'success': False, 'error': '无效Token'},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    purchased = ClientActivityPurchase.objects.filter(
+        client=client,
+        activity_id=activity_id,
+        status=ClientActivityPurchase.Status.PAID,
+    ).exists()
+
+    return Response(
+        {
+            'success': True,
+            'authenticated': True,
+            'purchased': purchased,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def my_activity_purchases(request):
+    """当前客户已支付的活动门票列表（含活动标题与站点相对路径，供前端跳转 Wagtail 详情页）。"""
+    token_key = get_client_token_from_request(request)
+    if not token_key:
+        return Response(
+            {'success': False, 'error': '需要客户登录'},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+    try:
+        tok = ClientToken.objects.get(key=token_key)
+        if tok.expires_at and tok.expires_at < timezone.now():
+            return Response(
+                {'success': False, 'error': 'Token已过期'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        client = tok.client
+    except ClientToken.DoesNotExist:
+        return Response(
+            {'success': False, 'error': '无效Token'},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    from holy_marriage_backend.pages.models import ActivityPage
+
+    purchases = (
+        ClientActivityPurchase.objects.filter(
+            client=client,
+            status=ClientActivityPurchase.Status.PAID,
+        )
+        .order_by('-paid_at', '-created_at')
+    )
+
+    items = []
+    for p in purchases:
+        item = {
+            'activity_id': p.activity_id,
+            'paid_at': p.paid_at.isoformat() if p.paid_at else None,
+            'title': p.activity_id,
+            'title_en': '',
+            'path': f'/activities/{p.activity_id}/',
+        }
+        try:
+            ap = ActivityPage.objects.live().public().get(activity_id=p.activity_id)
+            item['title'] = ap.title
+            item['title_en'] = (ap.title_en or '').strip()
+            url = ap.get_url(request=request)
+            if url:
+                item['path'] = url
+        except ActivityPage.DoesNotExist:
+            pass
+        items.append(item)
+
+    return Response({'success': True, 'data': items}, status=status.HTTP_200_OK)
 
 
 from django.views.decorators.csrf import csrf_exempt
@@ -1559,16 +2535,25 @@ def stripe_webhook(request):
 
     if event['type'] == 'checkout.session.completed':
         session = event['data']['object']
-        client_id = session.get('client_reference_id') or session.get('metadata', {}).get('client_id')
+        metadata = session.get('metadata') or {}
+        if metadata.get('type') == 'activity':
+            from .stripe_service import finalize_activity_purchase_from_stripe_session
+            finalize_activity_purchase_from_stripe_session(session)
+            return Response({'received': True})
+        client_id = session.get('client_reference_id') or metadata.get('client_id')
         if not client_id:
             return Response({'received': True})
         try:
             client = Clients.objects.get(id=client_id)
         except Clients.DoesNotExist:
             return Response({'received': True})
-        membership_level = int(session.get('metadata', {}).get('membership_level', 0))
-        plan = session.get('metadata', {}).get('plan', '')
-        subscription_id = session.get('subscription')  # 订阅时有
+        if metadata.get('type') == 'supreme':
+            from .stripe_service import set_supreme_after_payment
+            set_supreme_after_payment(client)
+            return Response({'received': True})
+        membership_level = int(metadata.get('membership_level', 0))
+        plan = metadata.get('plan', '')
+        subscription_id = session.get('subscription')
         set_membership_after_payment(client, membership_level, plan, subscription_id=subscription_id)
         return Response({'received': True})
 

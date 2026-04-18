@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from holy_marriage_backend.images.models import CustomImage
 
@@ -78,6 +80,8 @@ class Clients(models.Model):
     stripe_customer_id = models.CharField(max_length=255, blank=True, null=True, db_column='stripe_customer_id')
     # 当前 Stripe 订阅 ID（Silver/Gold 月付时使用），用于取消或续费
     stripe_subscription_id = models.CharField(max_length=255, blank=True, null=True, db_column='stripe_subscription_id')
+    # 特权会员有效期截止时间，NULL 表示非特权会员，超过此时间视为已过期
+    supreme_expires_at = models.DateTimeField(blank=True, null=True, db_column='supreme_expires_at', verbose_name='特权会员有效期至')
     full_body_photo = models.ForeignKey(
         CustomImage,
         on_delete=models.SET_NULL,
@@ -431,7 +435,7 @@ class ExpectationQuestionConfig(models.Model):
 
 
 class ClientExpectationCriteriaWeight(models.Model):
-    """用户期望条件权重：客户选中的条件、权重 1-5 及期望回答（最多 5 条）。"""
+    """用户期望条件权重：0=已答题未选入，1-5=选中的重要性（5 最重要，最多 5 条）。"""
     id = models.UUIDField(primary_key=True)
     client = models.ForeignKey(
         Clients,
@@ -446,8 +450,9 @@ class ClientExpectationCriteriaWeight(models.Model):
         db_column='expectation_reference_id',
     )
     weight = models.IntegerField(
+        default=0,
         verbose_name='权重',
-        help_text='1-5，5 表示最重要',
+        help_text='0=未选入权重，1-5 表示选中的重要性（5 最重要）',
     )
     expectation_value = models.JSONField(
         blank=True,
@@ -548,3 +553,55 @@ class ClientVerificationToken(models.Model):
 
     def __str__(self):
         return f"Verification token for {self.client}"
+
+
+class ClientActivityPurchase(models.Model):
+    """客户购买 Wagtail 活动门票（Stripe Checkout 一次性支付）"""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "pending"
+        PAID = "paid", "paid"
+        FAILED = "failed", "failed"
+        REFUNDED = "refunded", "refunded"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    client = models.ForeignKey(
+        Clients,
+        on_delete=models.CASCADE,
+        db_column="client_id",
+        related_name="activity_purchases",
+    )
+    activity_id = models.CharField(max_length=100, db_index=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=10, default="usd")
+    stripe_checkout_session_id = models.CharField(
+        max_length=255, unique=True, null=True, blank=True
+    )
+    stripe_payment_intent_id = models.CharField(
+        max_length=255, null=True, blank=True
+    )
+    ticket_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "client_activity_purchases"
+        indexes = [
+            models.Index(fields=["client_id", "activity_id"], name="idx_cap_client_activity"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["client", "activity_id"],
+                condition=models.Q(status="paid"),
+                name="uq_cap_one_paid_per_client_activity",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.client_id} {self.activity_id} {self.status}"

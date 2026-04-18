@@ -12,7 +12,7 @@ from rest_framework.authtoken.views import obtain_auth_token
 from wagtail.admin import urls as wagtailadmin_urls
 from wagtail import urls as wagtail_urls
 from wagtail.documents import urls as wagtaildocs_urls
-from holy_marriage_backend.pages.views import HomeView
+from holy_marriage_backend.pages.views import HomeView, TicketVerifyView
 
 urlpatterns = [
     # 测试页面 - 不需要登录
@@ -41,6 +41,12 @@ urlpatterns = [
     ),
     # Business pages - sections/questions management
     path("business/", include("holy_marriage_backend.pages.urls")),
+    # 活动门票核验（须在 Wagtail 之前注册）
+    path(
+        "ticket/<str:ticket_token>/",
+        TicketVerifyView.as_view(),
+        name="ticket_verify",
+    ),
     # Wagtail pages - must be after API URLs to avoid conflicts
     path("", include(wagtail_urls)),
     # Your stuff: custom urls includes go here

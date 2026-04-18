@@ -372,9 +372,17 @@ STRIPE_SILVER_MONTHLY_PRICE_ID = env.str("STRIPE_SILVER_MONTHLY_PRICE_ID", "")  
 STRIPE_SILVER_YEARLY_PRICE_ID = env.str("STRIPE_SILVER_YEARLY_PRICE_ID", "")     # 120 USD/年 一次性
 STRIPE_GOLD_MONTHLY_PRICE_ID = env.str("STRIPE_GOLD_MONTHLY_PRICE_ID", "")       # 100 USD/月
 STRIPE_GOLD_YEARLY_PRICE_ID = env.str("STRIPE_GOLD_YEARLY_PRICE_ID", "")        # 1200 USD/年 一次性
+STRIPE_SUPREME_PRICE_ID = env.str("STRIPE_SUPREME_PRICE_ID", "")                 # 特权会员一次性价格
 # 支付成功/订阅续费后跳转的前端 URL（端口需与前端 vite server 一致，当前 vite 为 3000）
 STRIPE_SUCCESS_URL = env.str("STRIPE_SUCCESS_URL", "http://localhost:3000/membership/success")
 STRIPE_CANCEL_URL = env.str("STRIPE_CANCEL_URL", "http://localhost:3000/membership")
+
+# 前端站点（活动购票成功页、取消回跳；需与 Vite 实际端口一致）
+FRONTEND_BASE_URL = env.str("FRONTEND_BASE_URL", "http://localhost:3000")
+# 后端公网地址（门票二维码验票链接；生产环境必填）
+BACKEND_PUBLIC_URL = env.str("BACKEND_PUBLIC_URL", "http://localhost:8000")
+# 活动门票 Stripe Checkout 币种（固定）
+STRIPE_ACTIVITY_CURRENCY = env.str("STRIPE_ACTIVITY_CURRENCY", "usd")
 
 # Your stuff...
 # ------------------------------------------------------------------------------

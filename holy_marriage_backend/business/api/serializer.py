@@ -265,6 +265,7 @@ class ClientSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'email', 'phone', 'first_name', 'last_name', 'full_name',
             'membership_level', 'is_verified',
+            'supreme_expires_at',
             'avatar_url', 'full_body_photo_url', 'profile',
             'created_at', 'updated_at'
         ]

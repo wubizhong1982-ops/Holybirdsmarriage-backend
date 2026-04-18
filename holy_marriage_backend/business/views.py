@@ -1,32 +1,13 @@
-from rest_framework import viewsets, filters
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.renderers import JSONRenderer
-from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import TemplateView
 from django.views import View
 from django.http import JsonResponse, Http404
 from django.core.exceptions import PermissionDenied
 from django.db import connection
-from .serializers import ActivityPageSerializer
-from holy_marriage_backend.pages.models import ActivityPage
 from holy_marriage_backend.business.models import Notes, Clients
 import json
 import uuid
 from datetime import datetime
-
-
-class ActivityPageViewSet(viewsets.ReadOnlyModelViewSet):
-    """活动页面API - 只读"""
-    queryset = ActivityPage.objects.live().public()
-    serializer_class = ActivityPageSerializer
-    permission_classes = [IsAuthenticated]
-    renderer_classes = [JSONRenderer]  # 只使用JSON渲染器，禁用HTML渲染
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['activity_type']
-    search_fields = ['title', 'summary', 'location']
-    ordering_fields = ['start_date', 'first_published_at']
-    ordering = ['-start_date']
 
 
 class ClientNotesView(LoginRequiredMixin, TemplateView):

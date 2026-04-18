@@ -117,6 +117,45 @@ def create_checkout_session(client, membership_level, plan):
     return session
 
 
+def create_checkout_session_supreme(client):
+    """
+    创建特权会员一次性支付 Checkout Session。
+    使用 STRIPE_SUPREME_PRICE_ID，metadata 带 type=supreme、client_id。
+    """
+    stripe = get_stripe()
+    customer_id = get_or_create_stripe_customer(client)
+    success_url = getattr(settings, "STRIPE_SUCCESS_URL", "") or "http://localhost:3000/membership/success"
+    cancel_url = getattr(settings, "STRIPE_CANCEL_URL", "") or "http://localhost:3000/membership"
+    price_id = getattr(settings, "STRIPE_SUPREME_PRICE_ID", None)
+    if not price_id:
+        raise ValueError("STRIPE_SUPREME_PRICE_ID is not set")
+
+    metadata = {
+        "client_id": str(client.id),
+        "type": "supreme",
+    }
+    session = stripe.checkout.Session.create(
+        customer=customer_id,
+        mode="payment",
+        line_items=[{"price": price_id, "quantity": 1}],
+        success_url=success_url + "?session_id={CHECKOUT_SESSION_ID}",
+        cancel_url=cancel_url,
+        client_reference_id=str(client.id),
+        metadata=metadata,
+    )
+    return session
+
+
+def set_supreme_after_payment(client):
+    """特权会员支付成功：设置 supreme_expires_at 为当前时间 + 30 天；若未过期则在原基础上 +30 天."""
+    now = timezone.now()
+    if client.supreme_expires_at and client.supreme_expires_at > now:
+        client.supreme_expires_at = client.supreme_expires_at + timedelta(days=30)
+    else:
+        client.supreme_expires_at = now + timedelta(days=30)
+    client.save(update_fields=["supreme_expires_at"])
+
+
 def set_membership_after_payment(client, membership_level, plan, subscription_id=None):
     """
     支付成功后更新客户会员状态与有效期、置顶。
@@ -139,6 +178,140 @@ def set_membership_after_payment(client, membership_level, plan, subscription_id
     if subscription_id:
         client.stripe_subscription_id = subscription_id
     client.save(update_fields=["membership_level", "membership_expires_at", "pinned_until", "status", "stripe_subscription_id"])
+
+
+def _activity_unit_amount_cents(amount) -> int:
+    """Stripe 金额：美元小数 -> 美分整数。"""
+    from decimal import Decimal, ROUND_HALF_UP
+
+    d = amount if isinstance(amount, Decimal) else Decimal(str(amount))
+    cents = (d * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return int(cents)
+
+
+def create_checkout_session_activity(client, activity_page):
+    """
+    活动门票：一次性支付 Checkout Session。
+    币种固定为 settings.STRIPE_ACTIVITY_CURRENCY（默认 usd）。
+    """
+    from holy_marriage_backend.business.models import ClientActivityPurchase
+
+    currency = getattr(settings, "STRIPE_ACTIVITY_CURRENCY", "usd").lower()
+    if getattr(activity_page, "activity_type", None) == "past":
+        raise ValueError("该活动已结束，无法购票")
+    if not activity_page.cost or activity_page.cost <= 0:
+        raise ValueError("该活动免费或尚未设置费用")
+
+    if ClientActivityPurchase.objects.filter(
+        client=client, activity_id=activity_page.activity_id, status=ClientActivityPurchase.Status.PAID
+    ).exists():
+        raise ValueError("您已购买过该活动门票")
+
+    cents = _activity_unit_amount_cents(activity_page.cost)
+    if currency == "usd" and cents < 50:
+        raise ValueError("支付金额低于 Stripe 最低限额（0.50 USD）")
+
+    stripe = get_stripe()
+    customer_id = get_or_create_stripe_customer(client)
+    frontend = getattr(settings, "FRONTEND_BASE_URL", "http://localhost:3000").rstrip("/")
+    success_url = f"{frontend}/activity-payment-success?session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = (
+        f"{frontend}/activity-checkout?activity_id={activity_page.activity_id}"
+    )
+
+    title = (activity_page.title or "Activity")[:240]
+    metadata = {
+        "type": "activity",
+        "client_id": str(client.id),
+        "activity_id": activity_page.activity_id,
+    }
+
+    purchase = ClientActivityPurchase.objects.create(
+        client=client,
+        activity_id=activity_page.activity_id,
+        status=ClientActivityPurchase.Status.PENDING,
+        amount=activity_page.cost,
+        currency=currency,
+    )
+    metadata["purchase_id"] = str(purchase.id)
+    try:
+        session = stripe.checkout.Session.create(
+            customer=customer_id,
+            mode="payment",
+            line_items=[
+                {
+                    "price_data": {
+                        "currency": currency,
+                        "unit_amount": cents,
+                        "product_data": {"name": title},
+                    },
+                    "quantity": 1,
+                }
+            ],
+            success_url=success_url,
+            cancel_url=cancel_url,
+            client_reference_id=str(client.id),
+            metadata=metadata,
+        )
+    except Exception:
+        purchase.delete()
+        raise
+    purchase.stripe_checkout_session_id = session.id
+    purchase.save(update_fields=["stripe_checkout_session_id"])
+
+    return session
+
+
+def finalize_activity_purchase_from_stripe_session(session_obj) -> bool:
+    """
+    根据 Stripe Checkout Session 将活动购票记为已支付并签发 ticket_token（幂等）。
+    session_obj 可为 dict 或 Stripe Object。
+    """
+    import secrets
+
+    from django.db import transaction
+    from django.utils import timezone
+    from holy_marriage_backend.business.models import ClientActivityPurchase
+
+    def _get(k, default=None):
+        if isinstance(session_obj, dict):
+            return session_obj.get(k, default)
+        return getattr(session_obj, k, default)
+
+    metadata = _get("metadata") or {}
+    if metadata.get("type") != "activity":
+        return False
+
+    sid = _get("id")
+    purchase_id = metadata.get("purchase_id")
+    try:
+        if purchase_id:
+            purchase = ClientActivityPurchase.objects.get(id=purchase_id)
+        else:
+            purchase = ClientActivityPurchase.objects.get(
+                stripe_checkout_session_id=sid
+            )
+    except ClientActivityPurchase.DoesNotExist:
+        logger.warning("Activity purchase not found session=%s purchase_id=%s", sid, purchase_id)
+        return False
+
+    pay_status = _get("payment_status")
+    if pay_status != "paid":
+        return False
+
+    with transaction.atomic():
+        locked = ClientActivityPurchase.objects.select_for_update().get(pk=purchase.pk)
+        if locked.status == ClientActivityPurchase.Status.PAID:
+            return True
+        locked.status = ClientActivityPurchase.Status.PAID
+        locked.paid_at = timezone.now()
+        if not locked.ticket_token:
+            locked.ticket_token = secrets.token_urlsafe(32)
+        pi = _get("payment_intent")
+        if pi:
+            locked.stripe_payment_intent_id = pi if isinstance(pi, str) else getattr(pi, "id", str(pi))
+        locked.save()
+    return True
 
 
 def cancel_subscription_if_exists(client):

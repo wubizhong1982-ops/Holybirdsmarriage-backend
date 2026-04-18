@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+{% csrf_token %}
+<div
+  id="client-static-root"
+  class="container-fluid px-4 py-4 client-static-console"
+  data-post-url="{% url 'pages:client_static_success_stories_edit' %}"
+>
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                <div class="d-flex align-items-center flex-wrap gap-2 gap-md-3">
+                    <a href="{% url 'pages:client_static_hub' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-1"></i>返回控制台
+                    </a>
+                    <h2 class="mb-0 fw-semibold" style="color: #e0e0e0; letter-spacing: 0.02em;">
+                        <i class="fas fa-edit me-2 text-primary"></i>
+                        编辑 · 喜结良缘榜
+                    </h2>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" id="btnSave" class="btn btn-primary px-4">
+                        <i class="fas fa-save me-1"></i>保存
+                    </button>
+                    <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-home me-1"></i>首页
+                    </a>
+                </div>
+            </div>
+            <p class="mb-0 mt-3 small" style="color: #a0aec0;">
+                保存后立即对公开接口 <code>/api/pages/success-stories/</code> 生效。
+            </p>
+        </div>
+    </div>
+
+    <div id="alertHost"></div>
+
+    <div class="row g-4">
+        <div class="col-12">
+            <div class="rounded-4 p-4 border" style="background: linear-gradient(165deg, #252b3d 0%, #1f2535 100%); border-color: #4a5568 !important;">
+                <h5 class="mb-3 fw-semibold" style="color: #e2e8f0;">
+                    <i class="fas fa-heading me-2 text-primary"></i>区块文案与统计
+                </h5>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">标题（中文）</label>
+                        <input type="text" class="form-control form-control-lg input-dark" id="title_zh" placeholder="喜结良缘榜">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">标题（English）</label>
+                        <input type="text" class="form-control form-control-lg input-dark" id="title_en" placeholder="Success Stories">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">好评文案（中文）</label>
+                        <input type="text" class="form-control input-dark" id="reviews_from_zh" placeholder="好评来自">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">Reviews line (English)</label>
+                        <input type="text" class="form-control input-dark" id="reviews_from_en" placeholder="Reviews from">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">人数后缀（中文）</label>
+                        <input type="text" class="form-control input-dark" id="couples_count_label_zh" placeholder="对幸福佳偶">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">Count label (English)</label>
+                        <input type="text" class="form-control input-dark" id="couples_count_label_en" placeholder="Happy Couples">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">统计数字</label>
+                        <input type="number" class="form-control input-dark" id="couples_count" min="0" step="1">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+                <h5 class="mb-0 fw-semibold" style="color: #e2e8f0;">
+                    <i class="fas fa-images me-2 text-primary"></i>故事卡片
+                </h5>
+                <button type="button" id="btnAddStory" class="btn btn-sm btn-outline-primary">
+                    <i class="fas fa-plus me-1"></i>添加一条
+                </button>
+            </div>
+            <div id="storiesContainer" class="d-flex flex-column gap-4"></div>
+        </div>
+    </div>
+</div>
+
+<style>
+  .client-static-console .input-dark {
+    background-color: #1a202c !important;
+    border: 1px solid #4a5568 !important;
+    color: #e0e0e0 !important;
+  }
+  .client-static-console .input-dark:focus {
+    border-color: #63b3ed !important;
+    box-shadow: 0 0 0 0.15rem rgba(99, 179, 237, 0.25);
+  }
+  .story-card-admin {
+    background: linear-gradient(145deg, #2d3748 0%, #283042 100%);
+    border: 1px solid #4a5568 !important;
+    border-radius: 1rem;
+    padding: 1.25rem;
+  }
+</style>
+
+<script id="initial-data" type="application/json">{{ initial_json|safe }}</script>
+<script>
+(function () {
+  const root = document.getElementById('client-static-root');
+  const postUrl = (root && root.dataset.postUrl) ? root.dataset.postUrl : window.location.pathname;
+  const alertHost = document.getElementById('alertHost');
+  function showAlert(kind, msg) {
+    alertHost.innerHTML = '<div class="alert alert-' + kind + ' alert-dismissible fade show" role="alert">' +
+      msg + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+  }
+  function getCsrfToken() {
+    const input = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (input && input.value) return input.value;
+    const m = document.cookie.match(/csrftoken=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  let data = {};
+  try {
+    data = JSON.parse(document.getElementById('initial-data').textContent || '{}');
+  } catch (e) { data = {}; }
+
+  function fillMeta() {
+    document.getElementById('title_zh').value = data.title_zh || '';
+    document.getElementById('title_en').value = data.title_en || '';
+    document.getElementById('reviews_from_zh').value = data.reviews_from_zh || '';
+    document.getElementById('reviews_from_en').value = data.reviews_from_en || '';
+    document.getElementById('couples_count_label_zh').value = data.couples_count_label_zh || '';
+    document.getElementById('couples_count_label_en').value = data.couples_count_label_en || '';
+    document.getElementById('couples_count').value = data.couples_count != null ? data.couples_count : 0;
+  }
+
+  function escapeHtml(s) {
+    if (!s) return '';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function storyCardHtml(index, s) {
+    const id = s && s.id ? s.id : '';
+    return `
+    <div class="story-card-admin" data-index="${index}">
+      <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+        <span class="badge bg-secondary rounded-pill">#${index + 1}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger btn-remove-story"><i class="fas fa-trash-alt"></i> 删除</button>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small text-muted">图片 URL</label>
+        <input type="url" class="form-control input-dark story-image_url" value="${escapeHtml(s && s.image_url)}" placeholder="https://">
+      </div>
+      <div class="row g-2 mb-2">
+        <div class="col-md-6">
+          <label class="form-label small text-muted">姓名（中文）</label>
+          <input type="text" class="form-control input-dark story-names_zh" value="${escapeHtml(s && s.names_zh)}">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small text-muted">Names (English)</label>
+          <input type="text" class="form-control input-dark story-names_en" value="${escapeHtml(s && s.names_en)}">
+        </div>
+      </div>
+      <div class="mb-2">
+        <label class="form-label small text-muted">故事（中文）</label>
+        <textarea class="form-control input-dark story-story_zh" rows="3">${escapeHtml(s && s.story_zh)}</textarea>
+      </div>
+      <div>
+        <label class="form-label small text-muted">Story (English)</label>
+        <textarea class="form-control input-dark story-story_en" rows="3">${escapeHtml(s && s.story_en)}</textarea>
+      </div>
+      <input type="hidden" class="story-id" value="${escapeHtml(id)}">
+    </div>`;
+  }
+
+  function renderStories() {
+    const container = document.getElementById('storiesContainer');
+    const stories = Array.isArray(data.stories) ? data.stories : [];
+    container.innerHTML = stories.map((s, i) => storyCardHtml(i, s)).join('');
+    container.querySelectorAll('.btn-remove-story').forEach((btn) => {
+      btn.addEventListener('click', function () {
+        const card = btn.closest('.story-card-admin');
+        const idx = parseInt(card.getAttribute('data-index'), 10);
+        data.stories.splice(idx, 1);
+        renderStories();
+      });
+    });
+  }
+
+  document.getElementById('btnAddStory').addEventListener('click', function () {
+    if (!Array.isArray(data.stories)) data.stories = [];
+    data.stories.push({
+      id: '',
+      image_url: '',
+      names_zh: '',
+      names_en: '',
+      story_zh: '',
+      story_en: ''
+    });
+    renderStories();
+  });
+
+  document.getElementById('btnSave').addEventListener('click', async function () {
+    const meta = {
+      title_zh: document.getElementById('title_zh').value,
+      title_en: document.getElementById('title_en').value,
+      reviews_from_zh: document.getElementById('reviews_from_zh').value,
+      reviews_from_en: document.getElementById('reviews_from_en').value,
+      couples_count_label_zh: document.getElementById('couples_count_label_zh').value,
+      couples_count_label_en: document.getElementById('couples_count_label_en').value,
+      couples_count: parseInt(document.getElementById('couples_count').value, 10) || 0
+    };
+    const cards = document.querySelectorAll('#storiesContainer .story-card-admin');
+    const stories = [];
+    cards.forEach((card) => {
+      stories.push({
+        image_url: card.querySelector('.story-image_url').value,
+        names_zh: card.querySelector('.story-names_zh').value,
+        names_en: card.querySelector('.story-names_en').value,
+        story_zh: card.querySelector('.story-story_zh').value,
+        story_en: card.querySelector('.story-story_en').value
+      });
+    });
+    const token = getCsrfToken();
+    if (!token) {
+      showAlert('danger', '缺少 CSRF，请刷新页面后重试。');
+      return;
+    }
+    try {
+      const res = await fetch(postUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': token,
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ meta, stories }),
+      });
+      const ct = res.headers.get('content-type') || '';
+      const text = await res.text();
+      if (!ct.includes('application/json')) {
+        showAlert(
+          'danger',
+          '服务器返回了非 JSON（常为登录失效）。HTTP ' +
+            res.status +
+            '。请确认已登录，编辑页地址为 <code>/business/client-static/success-stories/edit/</code>。',
+        );
+        return;
+      }
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch (e) {
+        showAlert('danger', '解析响应失败: ' + e);
+        return;
+      }
+      if (!res.ok || !json.success) {
+        showAlert('danger', json.error || '保存失败');
+        return;
+      }
+      data = json.data;
+      fillMeta();
+      renderStories();
+      showAlert('success', '已保存');
+    } catch (e) {
+      showAlert('danger', String(e));
+    }
+  });
+
+  fillMeta();
+  if (!Array.isArray(data.stories)) data.stories = [];
+  renderStories();
+})();
+</script>
+{% endblock content %}

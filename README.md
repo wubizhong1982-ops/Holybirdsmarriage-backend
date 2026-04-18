@@ -179,6 +179,29 @@ docker-compose -f docker-compose.local.yml restart django
    docker-compose -f docker-compose.local.yml down
    ```
 
+## 问卷题目与客户资料同步（`questions.config.profile_field`）
+
+注册问卷中部分题目（如年收入、年龄）与客户表 `client_profiles` 中的 `income`、`age` 对应。客户在提交章节答案（`POST .../clients/answers/submit/`）时，若该题在 **`questions.config` JSON** 中配置了 **`profile_field`**，后端会把本题答案写入资料表，便于列表筛选与展示与问卷保持一致。
+
+### 约定格式
+
+在题目行的 **`config`** 对象中增加字符串字段 **`profile_field`**（与现有 `min`、`max`、`unit`、`options` 等并列），取值仅支持：
+
+| `profile_field` | 题目类型建议 | 写入字段 | 说明 |
+|-----------------|-------------|----------|------|
+| `income` | `integer` | `client_profiles.income` | 使用本题 `num_value`，转为 `Decimal` |
+| `age` | `integer` | `client_profiles.age` | 使用本题 `num_value` 四舍五入为整数；先按 `config.min` / `config.max`（若存在）裁剪，再限制在 **1～150** |
+
+未设置 `profile_field` 或取值不在上表时，不会同步。当前仅 **`integer`** 题型会参与同步；其它类型即使写了 `profile_field` 也会被忽略。
+
+清空本题答案（`num_value` 为空）时，会将对应资料字段置为 **`NULL`**（若已有 `client_profiles` 行）。
+
+### 数据迁移与手工维护
+
+- 首次部署可在业务库执行 **`python manage.py migrate`**，其中 **`business.0008_questions_profile_field_config`** 会为默认环境下的年收入、年龄题目合并写入 `profile_field`（见迁移及 `database/add_questions_profile_field_config.sql`）。
+- 若生产库中题目的 **UUID 与迁移中不一致**（例如重新导入问卷），请在后台或 SQL 中对该题 `config` 手工合并 `"profile_field": "income"` 或 `"age"`，无需改后端代码。
+- 更换新题承载「年收入」或「年龄」时，只需在新题的 `config` 上设置对应的 `profile_field` 即可。
+
 ## 🔗 相关链接
 
 - [Django 官方文档](https://docs.djangoproject.com/)
