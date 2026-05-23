@@ -25,6 +25,8 @@ class ClientRegistrationSerializer(serializers.Serializer):
     membership_level = serializers.IntegerField(required=False, default=1, min_value=1, max_value=3)  # 1=Brown, 2=Silver, 3=Gold
     avatar = serializers.ImageField(required=False, allow_null=True)
     full_body_photo = serializers.ImageField(required=False, allow_null=True)
+    # 照片是否公开（统一控制头像 + 全身照），默认 True
+    photos_public = serializers.BooleanField(required=False, default=True)
 
     def validate_email(self, value):
         """验证邮箱是否已存在"""
@@ -65,13 +67,14 @@ class ClientRegistrationSerializer(serializers.Serializer):
         
         # 使用原始SQL插入客户（因为managed=False）
         membership_level = validated_data.get('membership_level', 1)
+        photos_public = validated_data.get('photos_public', True)
         from django.db import connection
         with connection.cursor() as cursor:
             cursor.execute("""
                 INSERT INTO clients 
                 (id, email, password_hash, phone, first_name, last_name, is_verified, 
-                 avatar_id, full_body_photo_id, membership_level, status, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 avatar_id, full_body_photo_id, photos_public, membership_level, status, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """, [
                 client_id,
                 validated_data['email'],
@@ -82,6 +85,7 @@ class ClientRegistrationSerializer(serializers.Serializer):
                 False,  # is_verified 默认未验证
                 avatar_id,
                 full_body_photo_id,
+                photos_public,  # 照片是否公开，默认 True
                 membership_level,  # 1=Brown, 2=Silver, 3=Gold
                 'active',  # 新注册默认展示中
                 now,
@@ -266,7 +270,7 @@ class ClientSerializer(serializers.ModelSerializer):
             'id', 'email', 'phone', 'first_name', 'last_name', 'full_name',
             'membership_level', 'is_verified',
             'supreme_expires_at',
-            'avatar_url', 'full_body_photo_url', 'profile',
+            'avatar_url', 'full_body_photo_url', 'photos_public', 'profile',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
@@ -320,6 +324,8 @@ class ClientProfilePatchSerializer(serializers.Serializer):
     postal_code = serializers.CharField(required=False, allow_blank=True, max_length=50)
     gender = serializers.CharField(required=False, allow_blank=True, max_length=50)
     age = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=150)
+    # 照片是否公开（统一控制头像 + 全身照）
+    photos_public = serializers.BooleanField(required=False)
 
 
 class ClientListSerializer(serializers.Serializer):

@@ -119,6 +119,47 @@ def get_client_from_request(request):
     return token.client, None
 
 
+def is_staff_request(request) -> bool:
+    """
+    判断请求是否来自红娘/平台员工。
+    员工通过 DRF TokenAuthentication 登录（即 Django User），
+    在公开接口里 request.user.is_authenticated 即可识别。
+    普通客户走的是 ClientToken（视图内自校验），不会让 request.user 进入已认证状态。
+    """
+    return bool(getattr(request, 'user', None) and request.user.is_authenticated)
+
+
+def get_visible_avatar_url(client, viewer_is_staff: bool = False):
+    """
+    根据「照片是否公开」开关安全获取头像 URL：
+      - 员工（红娘）始终可见
+      - photos_public=True 对所有人可见
+      - photos_public=False 对普通用户/匿名访客返回 None
+    """
+    if not getattr(client, 'avatar_id', None):
+        return None
+    photos_public = getattr(client, 'photos_public', True)
+    if not photos_public and not viewer_is_staff:
+        return None
+    try:
+        return client.avatar.get_rendition('fill-200x200').url
+    except Exception:
+        return None
+
+
+def get_visible_full_body_photo_url(client, viewer_is_staff: bool = False):
+    """与 get_visible_avatar_url 同语义，全身照单独使用 width-800 渲染。"""
+    if not getattr(client, 'full_body_photo_id', None):
+        return None
+    photos_public = getattr(client, 'photos_public', True)
+    if not photos_public and not viewer_is_staff:
+        return None
+    try:
+        return client.full_body_photo.get_rendition('width-800').url
+    except Exception:
+        return None
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def client_register(request):
@@ -250,6 +291,8 @@ def client_profile(request):
                 client_updates['last_name'] = (data['last_name'] or '').strip() or None
             if 'phone' in data:
                 client_updates['phone'] = data['phone']
+            if 'photos_public' in data:
+                client_updates['photos_public'] = bool(data['photos_public'])
 
             if client_updates:
                 client_updates['updated_at'] = now
@@ -442,19 +485,14 @@ def featured_members(request):
             )
             .order_by('-is_supreme_active', '-membership_level')[:30]
         )
+        viewer_is_staff = is_staff_request(request)
         results = []
         for client in qs:
             display_name = (client.get_full_name() or '').strip() or (client.email or str(client.id))
-            avatar_url = None
-            if getattr(client, 'avatar', None) and client.avatar_id:
-                try:
-                    avatar_url = client.avatar.get_rendition('fill-200x200').url
-                except Exception:
-                    pass
             results.append({
                 'id': str(client.id),
                 'display_name': display_name,
-                'avatar_url': avatar_url,
+                'avatar_url': get_visible_avatar_url(client, viewer_is_staff),
             })
         return Response({'success': True, 'data': results}, status=status.HTTP_200_OK)
     except Exception as e:
@@ -515,22 +553,17 @@ def match_by_expectations(request):
             .order_by('created_at')
         )
 
+        viewer_is_staff = is_staff_request(request)
         if not criteria_rows:
             if only_perfect:
                 return Response({'success': True, 'data': [], 'pagination': {'page': 1, 'page_size': page_size, 'total_count': 0, 'total_pages': 0, 'has_next': False, 'has_previous': False}}, status=status.HTTP_200_OK)
             results = []
             for c in candidates:
                 display_name = (c.get_full_name() or '').strip() or (c.email or str(c.id))
-                avatar_url = None
-                if getattr(c, 'avatar', None) and c.avatar_id:
-                    try:
-                        avatar_url = c.avatar.get_rendition('fill-200x200').url
-                    except Exception:
-                        pass
                 results.append({
                     'id': str(c.id),
                     'display_name': display_name,
-                    'avatar_url': avatar_url,
+                    'avatar_url': get_visible_avatar_url(c, viewer_is_staff),
                     'match_score': 0,
                 })
             total = len(results)
@@ -575,16 +608,10 @@ def match_by_expectations(request):
         results = []
         for c, score in scored:
             display_name = (c.get_full_name() or '').strip() or (c.email or str(c.id))
-            avatar_url = None
-            if getattr(c, 'avatar', None) and c.avatar_id:
-                try:
-                    avatar_url = c.avatar.get_rendition('fill-200x200').url
-                except Exception:
-                    pass
             results.append({
                 'id': str(c.id),
                 'display_name': display_name,
-                'avatar_url': avatar_url,
+                'avatar_url': get_visible_avatar_url(c, viewer_is_staff),
                 'match_score': score,
             })
 
@@ -720,21 +747,16 @@ def client_list(request):
             profiles_dict = {profile.client_id: profile for profile in profiles}
         
         # 序列化数据
+        viewer_is_staff = is_staff_request(request)
         results = []
         for client in clients_page.object_list:
             profile = profiles_dict.get(client.id)
-            avatar_url = None
-            if getattr(client, 'avatar', None) and client.avatar_id:
-                try:
-                    avatar_url = client.avatar.get_rendition('fill-200x200').url
-                except Exception:
-                    pass
             client_data = {
                 'id': client.id,
                 'first_name': client.first_name,
                 'last_name': client.last_name,
                 'profile': profile,
-                'avatar_url': avatar_url,
+                'avatar_url': get_visible_avatar_url(client, viewer_is_staff),
             }
             serializer = ClientListSerializer(client_data)
             results.append(serializer.data)
@@ -918,12 +940,7 @@ def _build_client_answer_profile(
     """
     profile = ClientProfiles.objects.filter(client=client).first()
     display_name = (client.get_full_name() or "").strip() or (client.email or str(client.id))
-    avatar_url = None
-    if getattr(client, "avatar", None) and client.avatar_id:
-        try:
-            avatar_url = client.avatar.get_rendition("fill-200x200").url
-        except Exception:
-            avatar_url = None
+    avatar_url = get_visible_avatar_url(client, viewer_is_staff)
 
     level = getattr(viewer_client, "membership_level", None) if viewer_client else None
     if level is None:

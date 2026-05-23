@@ -91,6 +91,13 @@ class Clients(models.Model):
         verbose_name='全身照片',
         db_column='full_body_photo_id'
     )
+    # 照片是否公开（统一控制头像 + 全身照）：TRUE 对所有用户可见；FALSE 仅红娘/员工可见
+    photos_public = models.BooleanField(
+        default=True,
+        db_column='photos_public',
+        verbose_name='照片是否公开',
+        help_text='True=对所有用户公开；False=仅红娘/员工可见，普通用户看到 null'
+    )
     first_name = models.TextField(blank=True, null=True, verbose_name='名')
     last_name = models.TextField(blank=True, null=True, verbose_name='姓')
     created_at = models.DateTimeField()
