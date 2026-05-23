@@ -35,7 +35,7 @@
 
 <!-- 添加/编辑笔记模态框 -->
 <div class="modal fade" id="noteModal" tabindex="-1" style="background: rgba(0,0,0,0.5);">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content" style="background-color: #2d3748; border: 1px solid #4a5568;">
             <div class="modal-header" style="border-bottom: 1px solid #4a5568;">
                 <h5 class="modal-title" style="color: #e0e0e0;">
@@ -60,8 +60,25 @@
                     <!-- 笔记内容 -->
                     <div class="mb-3">
                         <label class="form-label">笔记内容 *</label>
-                        <textarea class="form-control" id="noteContent" rows="8" required
+                        <textarea class="form-control" id="noteContent" rows="6" required
                                   style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;"></textarea>
+                    </div>
+
+                    <hr style="border-color: #4a5568;">
+                    <h6 class="text-info mb-2"><i class="fas fa-handshake me-2"></i>客户会议问卷（可选）</h6>
+                    <p class="small mb-3" style="color: #a0aec0;">选择会议模板章节后，填写下方题目；不选则表示本条笔记仅普通文字记录。</p>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="meetingSectionSelect">会议章节</label>
+                        <select class="form-select" id="meetingSectionSelect"
+                                style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            <option value="">不填写会议问卷</option>
+                        </select>
+                        <small class="form-text" style="color: #718096;">章节与题目由管理员在首页「客户会议问卷」中维护。</small>
+                    </div>
+
+                    <div id="meetingQuestionsContainer" class="border rounded p-3 mb-2" style="border-color: #4a5568 !important; background: #1a202c; min-height: 48px;">
+                        <p class="text-muted small mb-0" id="meetingQuestionsPlaceholder">请先选择会议章节。</p>
                     </div>
                 </form>
             </div>
@@ -78,6 +95,16 @@
 <script>
 const clientId = document.getElementById('clientId').value;
 const apiUrl = `/api/business/clients/${clientId}/notes/`;
+const meetingApiBase = `/api/business/meeting-questionnaire/`;
+
+window._meetingQuestionsCache = [];
+
+function escapeHtml(text) {
+    if (text == null) return '';
+    const d = document.createElement('div');
+    d.textContent = text;
+    return d.innerHTML;
+}
 
 // 获取CSRF Token
 function getCSRFToken() {
@@ -85,7 +112,6 @@ function getCSRFToken() {
     if (csrfToken) {
         return csrfToken.value;
     }
-    // 尝试从cookie获取
     const name = 'csrftoken';
     const cookies = document.cookie.split(';');
     for (let cookie of cookies) {
@@ -97,19 +123,228 @@ function getCSRFToken() {
     return '';
 }
 
+async function loadMeetingSections() {
+    const sel = document.getElementById('meetingSectionSelect');
+    sel.innerHTML = '<option value="">不填写会议问卷</option>';
+    try {
+        const response = await fetch(`${meetingApiBase}sections/`, {
+            headers: { 'X-CSRFToken': getCSRFToken() },
+            credentials: 'same-origin'
+        });
+        if (!response.ok) throw new Error('加载会议章节失败');
+        const data = await response.json();
+        const sections = data.sections || [];
+        for (const s of sections) {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.cn_name || s.name || s.key || s.id;
+            sel.appendChild(opt);
+        }
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+function choiceOptionsFromConfig(q) {
+    const cfg = q.config || {};
+    const raw = cfg.options;
+    if (!Array.isArray(raw)) return [];
+    return raw.map((o, idx) => {
+        if (typeof o === 'object' && o !== null) {
+            return {
+                label: o.label || o.label_en || String(o.value ?? idx),
+                value: o.value != null ? String(o.value) : String(idx),
+            };
+        }
+        return { label: String(o), value: String(o) };
+    });
+}
+
+function renderMeetingQuestions(questions, prefilledById) {
+    const container = document.getElementById('meetingQuestionsContainer');
+    const ph = document.getElementById('meetingQuestionsPlaceholder');
+    window._meetingQuestionsCache = questions || [];
+    if (!questions || questions.length === 0) {
+        container.innerHTML = '<p class="text-muted small mb-0" id="meetingQuestionsPlaceholder">该章节暂无题目，请联系管理员在后台添加。</p>';
+        return;
+    }
+    ph?.remove();
+    let html = '';
+    for (const q of questions) {
+        const qid = q.id;
+        const label = escapeHtml(q.prompt || '');
+        const req = q.is_required ? ' *' : '';
+        const pf = prefilledById[qid] || prefilledById[String(qid)];
+        html += `<div class="mb-4 meeting-q" data-qid="${escapeHtml(qid)}">`;
+        html += `<label class="form-label fw-semibold">${label}<span class="text-danger">${req}</span></label>`;
+        const type = q.question_type;
+        if (type === 'short_text') {
+            const v = pf && pf.value != null ? escapeHtml(String(pf.value)) : '';
+            html += `<textarea class="form-control mq-short" rows="2" id="mq_${qid}" style="background-color:#2d3748;border-color:#4a5568;color:#e0e0e0;">${v}</textarea>`;
+        } else if (type === 'integer') {
+            const cfg = q.config || {};
+            const min = cfg.min != null ? cfg.min : '';
+            const max = cfg.max != null ? cfg.max : '';
+            const v = pf && pf.value != null ? escapeHtml(String(pf.value)) : '';
+            html += `<input type="number" class="form-control mq-int" id="mq_${qid}" step="1" ${min !== '' ? `min="${min}"` : ''} ${max !== '' ? `max="${max}"` : ''} value="${v}" style="background-color:#2d3748;border-color:#4a5568;color:#e0e0e0;">`;
+        } else if (type === 'range') {
+            const rmin = pf && pf.value && pf.value.min != null ? pf.value.min : '';
+            const rmax = pf && pf.value && pf.value.max != null ? pf.value.max : '';
+            html += `<div class="row g-2"><div class="col-6"><input type="number" class="form-control" id="mq_${qid}_min" placeholder="最小" value="${rmin}" style="background-color:#2d3748;border-color:#4a5568;color:#e0e0e0;"></div>`;
+            html += `<div class="col-6"><input type="number" class="form-control" id="mq_${qid}_max" placeholder="最大" value="${rmax}" style="background-color:#2d3748;border-color:#4a5568;color:#e0e0e0;"></div></div>`;
+        } else if (type === 'single_choice') {
+            const opts = choiceOptionsFromConfig(q);
+            let checkedVal = pf && pf.value != null ? String(pf.value) : '';
+            for (let i = 0; i < opts.length; i++) {
+                const o = opts[i];
+                const cid = `mq_${qid}_c${i}`;
+                const chk = checkedVal !== '' && checkedVal === o.value ? 'checked' : '';
+                html += `<div class="form-check"><input class="form-check-input" type="radio" name="mq_${qid}" id="${cid}" value="${escapeHtml(o.value)}" ${chk}>`;
+                html += `<label class="form-check-label" for="${cid}" style="color:#e0e0e0;">${escapeHtml(o.label)}</label></div>`;
+            }
+        } else if (type === 'multi_choice') {
+            const opts = choiceOptionsFromConfig(q);
+            const selected = new Set(
+                pf && Array.isArray(pf.value) ? pf.value.map(String) :
+                (pf && pf.value != null ? [String(pf.value)] : [])
+            );
+            for (let i = 0; i < opts.length; i++) {
+                const o = opts[i];
+                const cid = `mq_${qid}_m${i}`;
+                const chk = selected.has(o.value) ? 'checked' : '';
+                html += `<div class="form-check"><input class="form-check-input" type="checkbox" name="mq_${qid}" id="${cid}" value="${escapeHtml(o.value)}" ${chk}>`;
+                html += `<label class="form-check-label" for="${cid}" style="color:#e0e0e0;">${escapeHtml(o.label)}</label></div>`;
+            }
+        } else {
+            html += `<p class="text-warning small">暂不支持的题型：${escapeHtml(type)}</p>`;
+        }
+        html += `</div>`;
+    }
+    container.innerHTML = html;
+}
+
+function buildPrefillMap(list) {
+    const m = {};
+    if (!Array.isArray(list)) return m;
+    for (const item of list) {
+        if (!item || !item.question_id) continue;
+        m[item.question_id] = { answer_type: item.answer_type, value: item.value };
+        m[String(item.question_id)] = m[item.question_id];
+    }
+    return m;
+}
+
+async function onMeetingSectionChange() {
+    const sid = document.getElementById('meetingSectionSelect').value;
+    if (!sid) {
+        document.getElementById('meetingQuestionsContainer').innerHTML =
+            '<p class="text-muted small mb-0" id="meetingQuestionsPlaceholder">请先选择会议章节。</p>';
+        window._meetingQuestionsCache = [];
+        return;
+    }
+    try {
+        const response = await fetch(`${meetingApiBase}sections/${sid}/questions/`, {
+            headers: { 'X-CSRFToken': getCSRFToken() },
+            credentials: 'same-origin'
+        });
+        if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.error || '加载题目失败');
+        }
+        const data = await response.json();
+        const questions = data.questions || [];
+        renderMeetingQuestions(questions, {});
+    } catch (e) {
+        alert(e.message || String(e));
+        document.getElementById('meetingQuestionsContainer').innerHTML =
+            '<p class="text-danger small mb-0">加载题目失败：' + escapeHtml(e.message) + '</p>';
+    }
+}
+
+async function loadSectionQuestionsWithPrefill(sectionId, prefilledAnswers) {
+    if (!sectionId) {
+        document.getElementById('meetingQuestionsContainer').innerHTML =
+            '<p class="text-muted small mb-0" id="meetingQuestionsPlaceholder">请先选择会议章节。</p>';
+        window._meetingQuestionsCache = [];
+        return;
+    }
+    const prefMap = buildPrefillMap(prefilledAnswers);
+    try {
+        const response = await fetch(`${meetingApiBase}sections/${sectionId}/questions/`, {
+            headers: { 'X-CSRFToken': getCSRFToken() },
+            credentials: 'same-origin'
+        });
+        if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.error || '加载题目失败');
+        }
+        const data = await response.json();
+        const questions = data.questions || [];
+        renderMeetingQuestions(questions, prefMap);
+    } catch (e) {
+        alert(e.message || String(e));
+    }
+}
+
+function collectMeetingAnswers() {
+    const answers = [];
+    const questions = window._meetingQuestionsCache || [];
+    for (const q of questions) {
+        const qid = q.id;
+        const type = q.question_type;
+        let value = undefined;
+        let include = false;
+        if (type === 'short_text') {
+            const el = document.getElementById(`mq_${qid}`);
+            const v = el ? el.value.trim() : '';
+            if (v) { value = v; include = true; }
+        } else if (type === 'integer') {
+            const el = document.getElementById(`mq_${qid}`);
+            if (el && el.value !== '') {
+                value = Number(el.value);
+                include = true;
+            }
+        } else if (type === 'range') {
+            const minEl = document.getElementById(`mq_${qid}_min`);
+            const maxEl = document.getElementById(`mq_${qid}_max`);
+            if (minEl && maxEl && minEl.value !== '' && maxEl.value !== '') {
+                value = { min: Number(minEl.value), max: Number(maxEl.value) };
+                include = true;
+            }
+        } else if (type === 'single_choice') {
+            const el = document.querySelector(`input[name="mq_${qid}"]:checked`);
+            if (el) { value = el.value; include = true; }
+        } else if (type === 'multi_choice') {
+            const els = document.querySelectorAll(`input[name="mq_${qid}"]:checked`);
+            if (els.length) {
+                value = Array.from(els).map(e => e.value);
+                include = true;
+            }
+        }
+        if (include) {
+            answers.push({ question_id: qid, answer_type: type, value });
+        }
+    }
+    return answers;
+}
+
 // 打开新增模态框
-function openAddModal() {
+async function openAddModal() {
     document.getElementById('modalTitle').textContent = '新增笔记';
     document.getElementById('noteId').value = '';
     document.getElementById('noteForm').reset();
-    
-    // 设置默认标题为当前日期
     const now = new Date();
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
     document.getElementById('noteTitle').value = `${year}年${month}月${day}日`;
     document.getElementById('noteContent').value = '';
+    document.getElementById('meetingSectionSelect').innerHTML = '<option value="">不填写会议问卷</option>';
+    await loadMeetingSections();
+    document.getElementById('meetingSectionSelect').value = '';
+    document.getElementById('meetingQuestionsContainer').innerHTML =
+        '<p class="text-muted small mb-0" id="meetingQuestionsPlaceholder">请先选择会议章节。</p>';
+    window._meetingQuestionsCache = [];
 }
 
 // 编辑笔记
@@ -129,8 +364,12 @@ async function editNote(noteId) {
             document.getElementById('noteId').value = note.id;
             document.getElementById('noteTitle').value = note.title || '';
             document.getElementById('noteContent').value = note.content || '';
-            
-            // 显示模态框
+
+            await loadMeetingSections();
+            const msid = note.meeting_section_id || '';
+            document.getElementById('meetingSectionSelect').value = msid;
+            await loadSectionQuestionsWithPrefill(msid, note.meeting_answers || []);
+
             const modal = new bootstrap.Modal(document.getElementById('noteModal'));
             modal.show();
         } else {
@@ -141,6 +380,13 @@ async function editNote(noteId) {
         alert('获取笔记失败: ' + error.message);
     }
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    const sel = document.getElementById('meetingSectionSelect');
+    if (sel) {
+        sel.addEventListener('change', onMeetingSectionChange);
+    }
+});
 
 // 保存笔记
 async function saveNote() {
@@ -157,6 +403,15 @@ async function saveNote() {
         title: title || null,
         content: content
     };
+
+    const sid = document.getElementById('meetingSectionSelect').value;
+    if (sid) {
+        formData.meeting_section_id = sid;
+        formData.meeting_answers = collectMeetingAnswers();
+    } else {
+        formData.meeting_section_id = null;
+        formData.meeting_answers = [];
+    }
     
     try {
         const url = noteId ? `${apiUrl}${noteId}/` : apiUrl;
@@ -213,4 +468,3 @@ async function deleteNote(noteId) {
 </script>
 
 {% endblock content %}
-

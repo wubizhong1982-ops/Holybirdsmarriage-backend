@@ -1,5 +1,9 @@
 from django.urls import path, include
-from .views import ClientNotesAPIView
+from .views import ClientNotesAPIView, ClientNotesReadonlyAPIView
+from .meeting_questionnaire_views import (
+    MeetingQuestionnaireSectionsAPIView,
+    MeetingQuestionnaireSectionQuestionsAPIView,
+)
 # 问题管理视图从 pages 应用导入
 from holy_marriage_backend.pages.views import (
     QuestionAPIView,
@@ -59,6 +63,22 @@ urlpatterns = [
     # 客户笔记 API
     path('clients/<uuid:client_id>/notes/', ClientNotesAPIView.as_view(), name='client_notes_api'),
     path('clients/<uuid:client_id>/notes/<uuid:note_id>/', ClientNotesAPIView.as_view(), name='client_note_detail_api'),
+    path(
+        'clients/<uuid:client_id>/notes/public-view/',
+        ClientNotesReadonlyAPIView.as_view(),
+        name='client_notes_public_view_api',
+    ),
+    # 客户会议问卷（员工端只读：章节与题目）
+    path(
+        'meeting-questionnaire/sections/',
+        MeetingQuestionnaireSectionsAPIView.as_view(),
+        name='meeting_questionnaire_sections',
+    ),
+    path(
+        'meeting-questionnaire/sections/<uuid:section_id>/questions/',
+        MeetingQuestionnaireSectionQuestionsAPIView.as_view(),
+        name='meeting_questionnaire_section_questions',
+    ),
     # 客户负责人 API
     path('clients/<uuid:client_id>/coordinator/', ClientCoordinatorAPIView.as_view(), name='client_coordinator'),
     # 客户端认证 API

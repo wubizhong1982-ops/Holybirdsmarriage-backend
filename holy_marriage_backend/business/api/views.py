@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from django.utils import timezone
 from datetime import timedelta
 
+from holy_marriage_backend.business.meeting_questionnaire_constants import MEETING_QUESTIONNAIRE_NAME
 from holy_marriage_backend.business.models import (
     Clients,
     ClientToken,
@@ -24,7 +25,8 @@ from .serializer import (
     ClientRegistrationSerializer,
     ClientLoginSerializer,
     ClientSerializer,
-    ClientListSerializer
+    ClientListSerializer,
+    ClientProfilePatchSerializer,
 )
 from django.core.paginator import Paginator
 from django.db import connection, transaction
@@ -175,37 +177,121 @@ def client_login(request):
     }, status=status.HTTP_200_OK)
 
 
-@api_view(['GET'])
+@api_view(['GET', 'PATCH'])
 @authentication_classes([])
 @permission_classes([AllowAny])
 def client_profile(request):
-    """获取当前登录客户信息（使用客户 Token，视图内自校验）"""
-    # 从请求头获取token
+    """获取 / 更新当前登录客户信息（使用客户 Token，视图内自校验）"""
     token_key = get_client_token_from_request(request)
     if not token_key:
         return Response({
             'success': False,
             'error': '未提供有效的认证Token'
         }, status=status.HTTP_401_UNAUTHORIZED)
-    
+
     try:
         token = ClientToken.objects.get(key=token_key)
-        
-        # 检查token是否过期
+
         if token.expires_at and token.expires_at < timezone.now():
             return Response({
                 'success': False,
                 'error': 'Token已过期，请重新登录'
             }, status=status.HTTP_401_UNAUTHORIZED)
-        
+
         client = token.client
-        client_serializer = ClientSerializer(client)
-        
+
+        if request.method == 'GET':
+            client_serializer = ClientSerializer(client)
+            return Response({
+                'success': True,
+                'client': client_serializer.data
+            }, status=status.HTTP_200_OK)
+
+        # PATCH
+        ser = ClientProfilePatchSerializer(data=request.data, partial=True)
+        if not ser.is_valid():
+            return Response({
+                'success': False,
+                'error': '参数无效',
+                'field_errors': ser.errors,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        data = ser.validated_data
+        if not data:
+            return Response({
+                'success': False,
+                'error': '无更新字段',
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if 'phone' in data:
+            phone_val = (data['phone'] or '').strip()
+            if not phone_val:
+                return Response({
+                    'success': False,
+                    'error': '手机号不能为空',
+                }, status=status.HTTP_400_BAD_REQUEST)
+            if (
+                Clients.objects.filter(phone=phone_val)
+                .exclude(id=client.id)
+                .exists()
+            ):
+                return Response({
+                    'success': False,
+                    'error': '该手机号已被其他账户使用',
+                }, status=status.HTTP_400_BAD_REQUEST)
+            data['phone'] = phone_val
+
+        now = timezone.now()
+        with transaction.atomic():
+            client_updates = {}
+            if 'first_name' in data:
+                client_updates['first_name'] = (data['first_name'] or '').strip() or None
+            if 'last_name' in data:
+                client_updates['last_name'] = (data['last_name'] or '').strip() or None
+            if 'phone' in data:
+                client_updates['phone'] = data['phone']
+
+            if client_updates:
+                client_updates['updated_at'] = now
+                Clients.objects.filter(pk=client.id).update(**client_updates)
+
+            profile_fields = {}
+            if 'country' in data:
+                profile_fields['country'] = (data['country'] or '').strip() or None
+            if 'city' in data:
+                profile_fields['city'] = (data['city'] or '').strip() or None
+            if 'postal_code' in data:
+                profile_fields['postal_code'] = (data['postal_code'] or '').strip().replace(' ', '') or None
+            if 'gender' in data:
+                profile_fields['gender'] = (data['gender'] or '').strip() or None
+            if 'age' in data:
+                profile_fields['age'] = data['age']
+
+            if profile_fields:
+                prof = ClientProfiles.objects.filter(client_id=client.id).first()
+                if prof:
+                    for k, v in profile_fields.items():
+                        setattr(prof, k, v)
+                    prof.save()
+                else:
+                    ClientProfiles.objects.create(
+                        client=client,
+                        country=profile_fields.get('country') or '',
+                        city=profile_fields.get('city') or '',
+                        postal_code=profile_fields.get('postal_code') or '',
+                        gender=profile_fields.get('gender'),
+                        age=profile_fields.get('age'),
+                        created_at=now,
+                    )
+
+        client.refresh_from_db()
+        out = ClientSerializer(client)
         return Response({
             'success': True,
-            'client': client_serializer.data
+            'message': '资料已更新',
+            'client': out.data,
         }, status=status.HTTP_200_OK)
-        
+
     except ClientToken.DoesNotExist:
         return Response({
             'success': False,
@@ -678,14 +764,160 @@ def client_list(request):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-def _build_client_answer_profile(client: Clients):
+def _registration_questionnaire_exclude():
+    """排除期望问卷、会议问卷后的注册问卷 QuerySet。"""
+    return Questionnaires.objects.filter(is_active=True).exclude(
+        name="expectation_questionnaire"
+    ).exclude(name=MEETING_QUESTIONNAIRE_NAME)
+
+
+def _registration_section_by_key(section_key: str, questionnaire_id=None):
+    """注册问卷章节：按 key（及可选 questionnaire_id）。"""
+    qs = QuestionnaireSections.objects.filter(
+        key=section_key,
+        is_active=True,
+        questionnaire__is_active=True,
+    ).exclude(questionnaire__name="expectation_questionnaire").exclude(
+        questionnaire__name=MEETING_QUESTIONNAIRE_NAME
+    )
+    if questionnaire_id:
+        qs = qs.filter(questionnaire_id=questionnaire_id)
+    return qs.select_related("questionnaire").order_by("questionnaire_id").first()
+
+
+def _target_registration_questionnaire():
+    """客户详情聚合所用的注册问卷：优先包含 personal_info 的那份。"""
+    sec = _registration_section_by_key("personal_info")
+    if sec:
+        return sec.questionnaire
+    return _registration_questionnaire_exclude().order_by("created_at").first()
+
+
+def _raw_answer_value_for_profile(a):
+    """ClientAnswers → JSON 可序列化的原始 value，供前端按语言/format 展示。"""
+    if a.answer_type == "short_text":
+        return a.text_value
+    if a.answer_type == "integer":
+        return float(a.num_value) if a.num_value is not None else None
+    if a.answer_type == "range":
+        if a.range_min is not None and a.range_max is not None:
+            return {"min": float(a.range_min), "max": float(a.range_max)}
+        return None
+    if a.answer_type in ("single_choice", "multi_choice"):
+        return a.json_value
+    return a.text_value if a.text_value is not None else (
+        float(a.num_value) if a.num_value is not None else None
+    )
+
+
+def _build_personal_items_from_profile(profile):
+    """棕/初级会员：个人信息仅来自 client_profiles。"""
+    items = []
+    if not profile:
+        return items
+    if profile.age is not None:
+        items.append(
+            {
+                "source": "profile",
+                "label": "年龄",
+                "value": f"{profile.age} 岁",
+            }
+        )
+    if profile.gender:
+        gender_map = {"male": "男", "female": "女"}
+        items.append(
+            {
+                "source": "profile",
+                "label": "性别",
+                "value": gender_map.get(profile.gender, profile.gender),
+            }
+        )
+    location = " ".join(
+        [x for x in [profile.country or "", profile.city or ""] if x]
+    ).strip()
+    if location:
+        items.append(
+            {
+                "source": "profile",
+                "label": "所在地区",
+                "value": location,
+            }
+        )
+    return items
+
+
+def _build_question_items_for_section(sec, answers_by_question_id):
+    """某章节下全部启用题目 + 当前答案（结构化）。"""
+    if not sec:
+        return []
+    items = []
+    questions = Questions.objects.filter(section_id=sec.id, is_active=True).order_by(
+        "order_index"
+    )
+    for q in questions:
+        aid = str(q.id)
+        ans = answers_by_question_id.get(aid)
+        cfg = q.config if isinstance(q.config, dict) else {}
+        items.append(
+            {
+                "source": "question",
+                "question_id": aid,
+                "question_type": q.question_type,
+                "order_index": q.order_index,
+                "prompt": q.prompt or "",
+                "prompt_en": getattr(q, "prompt_en", None) or "",
+                "config": cfg,
+                "value": _raw_answer_value_for_profile(ans) if ans else None,
+            }
+        )
+    return items
+
+
+# 数据库 questionnaire_sections.key → 详情 API 分组 key / 标题（银金五段）
+_REGISTRATION_DETAIL_SECTION_ROWS = (
+    ("personal_info", "personal", "个人信息"),
+    ("physical_condition", "health", "身体状况"),
+    ("personal_ability", "ability", "个人能力"),
+    ("financial_basis", "economy", "经济状况"),
+    ("hobbies", "interest", "兴趣爱好"),
+)
+
+
+def _build_full_profile_sections(client, answers_by_question_id):
+    """银/金/员工：五大章节均来自数据库 section，不做 UUID 映射。"""
+    qn = _target_registration_questionnaire()
+    out = []
+    qn_id = qn.id if qn else None
+    for db_key, api_key, title in _REGISTRATION_DETAIL_SECTION_ROWS:
+        sec = (
+            QuestionnaireSections.objects.filter(
+                questionnaire_id=qn_id,
+                key=db_key,
+                is_active=True,
+            ).first()
+            if qn_id
+            else None
+        )
+        items = _build_question_items_for_section(sec, answers_by_question_id)
+        out.append({"key": api_key, "title": title, "items": items})
+    return out
+
+
+def _build_client_answer_profile(
+    client: Clients,
+    *,
+    viewer_client: Clients | None = None,
+    viewer_is_staff: bool = False,
+):
     """
-    聚合某个客户的关键信息和问卷答案，用于前端“查看详情”文案展示。
-    按业务含义将若干题目归类到：个人信息 / 身体状况 / 个人能力 / 经济基础 / 兴趣爱好。
+    聚合某个客户的关键信息和问卷答案，用于前端“查看详情”展示。
+
+    - 查看者为棕/初级会员（且非员工）：仅返回「个人信息」，且来自 client_profiles。
+    - 查看者为银/金或员工：固定返回五个分组（个人信息、身体状况、个人能力、经济状况、兴趣爱好），
+      均按注册问卷同一张表下 questionnaire_sections 的 key 关联题目；无映射 UUID。
     """
-    # 基础个人信息
     profile = ClientProfiles.objects.filter(client=client).first()
-    display_name = (client.get_full_name() or '').strip() or (client.email or str(client.id))
+    display_name = (client.get_full_name() or "").strip() or (client.email or str(client.id))
     avatar_url = None
     if getattr(client, "avatar", None) and client.avatar_id:
         try:
@@ -693,78 +925,37 @@ def _build_client_answer_profile(client: Clients):
         except Exception:
             avatar_url = None
 
-    sections = {
-        "personal": {"key": "personal", "title": "个人信息", "items": []},
-        "health": {"key": "health", "title": "身体状况", "items": []},
-        "ability": {"key": "ability", "title": "个人能力", "items": []},
-        "economy": {"key": "economy", "title": "经济基础", "items": []},
-        "interest": {"key": "interest", "title": "兴趣爱好", "items": []},
-    }
+    level = getattr(viewer_client, "membership_level", None) if viewer_client else None
+    if level is None:
+        level = 1
+    viewer_sees_full = viewer_is_staff or level in (2, 3)
 
-    # 1) 个人信息来自 profile
-    if profile:
-        if profile.age is not None:
-            sections["personal"]["items"].append(
-                {"label": "年龄", "value": f"{profile.age} 岁"}
-            )
-        if profile.gender:
-            gender_map = {"male": "男", "female": "女"}
-            sections["personal"]["items"].append(
-                {"label": "性别", "value": gender_map.get(profile.gender, profile.gender)}
-            )
-        location = " ".join(
-            [x for x in [profile.country or "", profile.city or ""] if x]
-        ).strip()
-        if location:
-            sections["personal"]["items"].append(
-                {"label": "所在地区", "value": location}
-            )
-
-    # 2) 问卷答案：只看当前答案
-    answers = (
-        ClientAnswers.objects.filter(client_id=client.id, is_current=True)
-        .select_related("question")
+    answers = list(
+        ClientAnswers.objects.filter(client_id=client.id, is_current=True).select_related(
+            "question"
+        )
     )
+    answers_by_question_id = {str(a.question_id): a for a in answers}
 
-    # 常用问题 id 映射到分组与展示 label（只覆盖关心的部分，其余可以忽略）
-    qmap = {
-        # 经济基础
-        "5fdab1e9-61fa-458a-8c86-85dd1a6bf77d": ("economy", "年收入"),  # integer
-        "c8a37cc3-0dd1-4390-9aa2-1b89240d3084": ("economy", "房产"),
-        "2877c994-8fbb-4bae-8122-e56a260324cc": ("economy", "存款"),
-        # 身体状况
-        "9417c7b0-7646-4b52-a2f6-1c5039bfe5be": ("health", "是否有慢性病"),
-        "e6090069-ef5e-42ab-84b5-a015eb0f5616": ("health", "是否吸烟"),
-        "a8620d1a-4b57-4c28-838e-1013e9653e9f": ("health", "是否吸毒（包括大麻）"),
-        "2dac0e29-a265-4564-afa2-655b1b9a0099": ("health", "是否经常锻炼"),
-        # 个人能力（粗分：愿意承担家务、做饭等）
-        "b526a957-2b7b-464d-b5ba-6f356ddc4738": ("ability", "愿意承担家务比重"),
-        "48cd29f9-ef76-4b8a-8f40-8e2a29a17e4f": ("ability", "为家人做饭频率"),
-        # 兴趣爱好
-        "942bb555-3935-485d-8198-8acd530332fe": ("interest", "最喜欢的运动"),
-        "9f8a81b6-0f70-46ba-9a1b-9f63beb60328": ("interest", "最喜欢的电影"),
-        "5f76e932-aecf-4e0f-80a4-1fd725fd0dbe": ("interest", "最喜欢的电视剧"),
-        "8d532592-1932-418f-bd37-2ce8e9586a01": ("interest", "最喜欢的歌"),
-        "12cb1fef-ea78-4e68-9f2c-2858ddd2eb63": ("interest", "是否养宠物"),
-    }
+    if not viewer_sees_full:
+        sections = {
+            "personal": {"key": "personal", "title": "个人信息", "items": []},
+        }
+        sections["personal"]["items"] = _build_personal_items_from_profile(profile)
+        non_empty_sections = [s for s in sections.values() if s["items"]]
+        return {
+            "id": str(client.id),
+            "display_name": display_name,
+            "avatar_url": avatar_url,
+            "sections": non_empty_sections,
+        }
 
-    for a in answers:
-        qid = str(a.question_id)
-        if qid not in qmap:
-            continue
-        section_key, label = qmap[qid]
-        value = _format_answer_display(a)
-        sections[section_key]["items"].append({"label": label, "value": value})
-
-    # 只返回有内容的分组
-    non_empty_sections = [
-        s for s in sections.values() if s["items"]
-    ]
+    five_sections = _build_full_profile_sections(client, answers_by_question_id)
     return {
         "id": str(client.id),
         "display_name": display_name,
         "avatar_url": avatar_url,
-        "sections": non_empty_sections,
+        "sections": five_sections,
     }
 
 
@@ -836,9 +1027,10 @@ def client_answer_profile(request, client_id):
     # 认证：先看客户 Token，再看员工 user
     token_key = get_client_token_from_request(request)
     client_token_valid = False
+    viewer_client = None
     if token_key:
         try:
-            token = ClientToken.objects.get(key=token_key)
+            token = ClientToken.objects.select_related("client").get(key=token_key)
             if token.expires_at and token.expires_at < timezone.now():
                 return Response(
                     {
@@ -848,6 +1040,7 @@ def client_answer_profile(request, client_id):
                     status=status.HTTP_401_UNAUTHORIZED,
                 )
             client_token_valid = True
+            viewer_client = token.client
         except ClientToken.DoesNotExist:
             pass
     if not client_token_valid and not request.user.is_authenticated:
@@ -857,6 +1050,13 @@ def client_answer_profile(request, client_id):
                 "error": "未提供有效的认证Token",
             },
             status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    viewer_is_staff = False
+    if request.user.is_authenticated:
+        viewer_is_staff = bool(
+            getattr(request.user, "is_staff", False)
+            or getattr(request.user, "is_superuser", False)
         )
 
     try:
@@ -870,7 +1070,11 @@ def client_answer_profile(request, client_id):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    payload = _build_client_answer_profile(client_obj)
+    payload = _build_client_answer_profile(
+        client_obj,
+        viewer_client=viewer_client,
+        viewer_is_staff=viewer_is_staff,
+    )
     return Response({"success": True, "data": payload}, status=status.HTTP_200_OK)
 
 # ---------- 客户端问卷与答案 API（需客户 Token） ----------
@@ -891,7 +1095,9 @@ def client_questionnaire_sections(request):
     include_progress = request.GET.get('include_progress', 'true').lower() in ('1', 'true', 'yes')
 
     try:
-        qs = Questionnaires.objects.filter(is_active=True).exclude(name='expectation_questionnaire')
+        qs = Questionnaires.objects.filter(is_active=True).exclude(
+            name='expectation_questionnaire'
+        ).exclude(name=MEETING_QUESTIONNAIRE_NAME)
         if questionnaire_id:
             qs = qs.filter(id=questionnaire_id)
         questionnaires = list(qs.order_by('created_at'))
@@ -1104,8 +1310,14 @@ def client_questions_by_section(request):
             'error_code': 'SECTION_NOT_FOUND',
         }, status=status.HTTP_404_NOT_FOUND)
 
-    # 仅允许注册问卷的章节（排除期望问卷）
+    # 仅允许注册问卷的章节（排除期望问卷、客户会议问卷）
     if section.questionnaire.name == 'expectation_questionnaire':
+        return Response({
+            'success': False,
+            'error': '该章节不属于可填写的注册问卷',
+            'error_code': 'SECTION_NOT_ALLOWED',
+        }, status=status.HTTP_403_FORBIDDEN)
+    if section.questionnaire.name == MEETING_QUESTIONNAIRE_NAME:
         return Response({
             'success': False,
             'error': '该章节不属于可填写的注册问卷',
@@ -1778,6 +1990,12 @@ def client_submit_answers(request):
         }, status=status.HTTP_404_NOT_FOUND)
 
     if section.questionnaire.name == 'expectation_questionnaire':
+        return Response({
+            'success': False,
+            'error': '该章节不属于可填写的注册问卷',
+            'error_code': 'SECTION_NOT_ALLOWED',
+        }, status=status.HTTP_403_FORBIDDEN)
+    if section.questionnaire.name == MEETING_QUESTIONNAIRE_NAME:
         return Response({
             'success': False,
             'error': '该章节不属于可填写的注册问卷',

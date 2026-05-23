@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+{% csrf_token %}
+<div
+  id="client-static-legal-root"
+  class="container-fluid px-4 py-4 client-static-console"
+  data-post-url="{% url 'pages:client_static_legal_edit' %}"
+>
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                <div class="d-flex align-items-center flex-wrap gap-2 gap-md-3">
+                    <a href="{% url 'pages:client_static_hub' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-1"></i>返回控制台
+                    </a>
+                    <h2 class="mb-0 fw-semibold" style="color: #e0e0e0; letter-spacing: 0.02em;">
+                        <i class="fas fa-file-contract me-2 text-warning"></i>
+                        编辑 · 用户协议与隐私政策
+                    </h2>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" id="btnSaveLegal" class="btn btn-warning px-4 text-dark">
+                        <i class="fas fa-save me-1"></i>保存
+                    </button>
+                    <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-home me-1"></i>首页
+                    </a>
+                </div>
+            </div>
+            <p class="mb-0 mt-3 small" style="color: #a0aec0;">
+                保存后立即对公开接口 <code>/api/pages/legal/</code> 生效（注册页一次拉取用户协议与隐私政策全文）。
+            </p>
+        </div>
+    </div>
+
+    <div id="legalAlertHost"></div>
+
+    <div class="row g-4">
+        <div class="col-12">
+            <div class="rounded-4 p-4 border" style="background: linear-gradient(165deg, #252b3d 0%, #1f2535 100%); border-color: #4a5568 !important;">
+                <h5 class="mb-3 fw-semibold" style="color: #e2e8f0;">
+                    <i class="fas fa-file-signature me-2 text-warning"></i>用户协议（id=1）
+                </h5>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">title_zh</label>
+                        <input type="text" class="form-control input-dark" id="ua_title_zh" autocomplete="off">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">title_en</label>
+                        <input type="text" class="form-control input-dark" id="ua_title_en" autocomplete="off">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">effective_date（YYYY-MM-DD）</label>
+                        <input type="text" class="form-control input-dark" id="ua_effective_date" placeholder="2026-05-10" autocomplete="off">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-muted">body_zh（全文）</label>
+                        <textarea class="form-control input-dark font-monospace small" id="ua_body_zh" rows="16" spellcheck="false"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-muted">body_en（全文）</label>
+                        <textarea class="form-control input-dark font-monospace small" id="ua_body_en" rows="16" spellcheck="false"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="rounded-4 p-4 border" style="background: linear-gradient(165deg, #252b3d 0%, #1f2535 100%); border-color: #4a5568 !important;">
+                <h5 class="mb-3 fw-semibold" style="color: #e2e8f0;">
+                    <i class="fas fa-user-shield me-2 text-warning"></i>隐私政策（id=2）
+                </h5>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">title_zh</label>
+                        <input type="text" class="form-control input-dark" id="pp_title_zh" autocomplete="off">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">title_en</label>
+                        <input type="text" class="form-control input-dark" id="pp_title_en" autocomplete="off">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">effective_date（YYYY-MM-DD）</label>
+                        <input type="text" class="form-control input-dark" id="pp_effective_date" placeholder="2026-05-10" autocomplete="off">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted">last_updated_date（YYYY-MM-DD）</label>
+                        <input type="text" class="form-control input-dark" id="pp_last_updated_date" placeholder="2026-05-10" autocomplete="off">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-muted">body_zh（全文）</label>
+                        <textarea class="form-control input-dark font-monospace small" id="pp_body_zh" rows="16" spellcheck="false"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-muted">body_en（全文）</label>
+                        <textarea class="form-control input-dark font-monospace small" id="pp_body_en" rows="16" spellcheck="false"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+  .client-static-console .input-dark {
+    background-color: #1a202c !important;
+    border: 1px solid #4a5568 !important;
+    color: #e0e0e0 !important;
+  }
+  .client-static-console .input-dark:focus {
+    border-color: #f6ad55 !important;
+    box-shadow: 0 0 0 0.15rem rgba(246, 173, 85, 0.25);
+  }
+</style>
+
+<script id="legal-initial-data" type="application/json">{{ initial_json|safe }}</script>
+<script>
+(function () {
+  const root = document.getElementById('client-static-legal-root');
+  const postUrl = root && root.dataset.postUrl ? root.dataset.postUrl : window.location.pathname;
+  const alertHost = document.getElementById('legalAlertHost');
+
+  function showAlert(kind, msg) {
+    alertHost.innerHTML = '<div class="alert alert-' + kind + ' alert-dismissible fade show" role="alert">' +
+      msg + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+  }
+
+  function getCsrfToken() {
+    const input = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (input && input.value) return input.value;
+    const m = document.cookie.match(/csrftoken=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  let data = {};
+  try {
+    data = JSON.parse(document.getElementById('legal-initial-data').textContent || '{}');
+  } catch (e) { data = {}; }
+
+  function fillForm() {
+    const ua = data.userAgreement || {};
+    const pp = data.privacyPolicy || {};
+    document.getElementById('ua_title_zh').value = ua.title_zh || '';
+    document.getElementById('ua_title_en').value = ua.title_en || '';
+    document.getElementById('ua_body_zh').value = ua.body_zh || '';
+    document.getElementById('ua_body_en').value = ua.body_en || '';
+    document.getElementById('ua_effective_date').value = ua.effective_date || '';
+
+    document.getElementById('pp_title_zh').value = pp.title_zh || '';
+    document.getElementById('pp_title_en').value = pp.title_en || '';
+    document.getElementById('pp_body_zh').value = pp.body_zh || '';
+    document.getElementById('pp_body_en').value = pp.body_en || '';
+    document.getElementById('pp_effective_date').value = pp.effective_date || '';
+    document.getElementById('pp_last_updated_date').value = pp.last_updated_date || '';
+  }
+
+  fillForm();
+
+  document.getElementById('btnSaveLegal').addEventListener('click', async function () {
+    const payload = {
+      userAgreement: {
+        title_zh: document.getElementById('ua_title_zh').value,
+        title_en: document.getElementById('ua_title_en').value,
+        body_zh: document.getElementById('ua_body_zh').value,
+        body_en: document.getElementById('ua_body_en').value,
+        effective_date: document.getElementById('ua_effective_date').value.trim() || null
+      },
+      privacyPolicy: {
+        title_zh: document.getElementById('pp_title_zh').value,
+        title_en: document.getElementById('pp_title_en').value,
+        body_zh: document.getElementById('pp_body_zh').value,
+        body_en: document.getElementById('pp_body_en').value,
+        effective_date: document.getElementById('pp_effective_date').value.trim() || null,
+        last_updated_date: document.getElementById('pp_last_updated_date').value.trim() || null
+      }
+    };
+
+    const token = getCsrfToken();
+    if (!token) {
+      showAlert('danger', '缺少 CSRF，请刷新页面后重试。');
+      return;
+    }
+
+    try {
+      const res = await fetch(postUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': token
+        },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showAlert('danger', (json && json.error) ? json.error : '保存失败');
+        return;
+      }
+      data = json.data || payload;
+      fillForm();
+      showAlert('success', '已保存。');
+    } catch (e) {
+      showAlert('danger', '网络错误：' + e.message);
+    }
+  });
+})();
+</script>
+{% endblock content %}

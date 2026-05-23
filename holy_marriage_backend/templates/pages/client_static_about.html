@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+{% csrf_token %}
+<div
+  id="client-static-about-root"
+  class="container-fluid px-4 py-4 client-static-console"
+  data-post-url="{% url 'pages:client_static_about_edit' %}"
+>
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                <div class="d-flex align-items-center flex-wrap gap-2 gap-md-3">
+                    <a href="{% url 'pages:client_static_hub' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-1"></i>返回控制台
+                    </a>
+                    <h2 class="mb-0 fw-semibold" style="color: #e0e0e0; letter-spacing: 0.02em;">
+                        <i class="fas fa-info-circle me-2 text-primary"></i>
+                        编辑 · 关于我们
+                    </h2>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" id="btnSaveAbout" class="btn btn-primary px-4">
+                        <i class="fas fa-save me-1"></i>保存
+                    </button>
+                    <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-home me-1"></i>首页
+                    </a>
+                </div>
+            </div>
+            <p class="mb-0 mt-3 small" style="color: #a0aec0;">
+                保存后立即对公开接口 <code>/api/pages/about/</code> 生效（前端「关于我们」页拉取相同字段）。
+            </p>
+        </div>
+    </div>
+
+    <div id="aboutAlertHost"></div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-6">
+            <div class="rounded-4 p-4 border" style="background: linear-gradient(165deg, #252b3d 0%, #1f2535 100%); border-color: #4a5568 !important;">
+                <h5 class="mb-3 fw-semibold" style="color: #e2e8f0;">
+                    <i class="fas fa-heading me-2 text-primary"></i>Hero 金句
+                </h5>
+                <div class="mb-3">
+                    <label class="form-label small text-muted">hero_tagline_zh</label>
+                    <input type="text" class="form-control input-dark" id="hero_tagline_zh" autocomplete="off">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small text-muted">hero_tagline_en</label>
+                    <input type="text" class="form-control input-dark" id="hero_tagline_en" autocomplete="off">
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="rounded-4 p-4 border" style="background: linear-gradient(165deg, #252b3d 0%, #1f2535 100%); border-color: #4a5568 !important;">
+                <h5 class="mb-3 fw-semibold" style="color: #e2e8f0;">
+                    <i class="fas fa-signature me-2 text-primary"></i>落款
+                </h5>
+                <div class="mb-3">
+                    <label class="form-label small text-muted">signature_zh</label>
+                    <input type="text" class="form-control input-dark" id="signature_zh" autocomplete="off">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small text-muted">signature_en</label>
+                    <input type="text" class="form-control input-dark" id="signature_en" autocomplete="off">
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="rounded-4 p-4 border" style="background: linear-gradient(165deg, #252b3d 0%, #1f2535 100%); border-color: #4a5568 !important;">
+                <h5 class="mb-3 fw-semibold" style="color: #e2e8f0;">公司概况段落（中文）</h5>
+                <p class="small text-muted mb-2">段落之间用<strong>空一行</strong>分隔。</p>
+                <textarea class="form-control input-dark font-monospace" id="overview_zh_text" rows="8" placeholder="第一段…&#10;&#10;第二段…"></textarea>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="rounded-4 p-4 border" style="background: linear-gradient(165deg, #252b3d 0%, #1f2535 100%); border-color: #4a5568 !important;">
+                <h5 class="mb-3 fw-semibold" style="color: #e2e8f0;">公司概况段落（English）</h5>
+                <p class="small text-muted mb-2">Separate paragraphs with a <strong>blank line</strong>.</p>
+                <textarea class="form-control input-dark font-monospace" id="overview_en_text" rows="8"></textarea>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <label class="form-label fw-semibold" style="color: #e2e8f0;">mission_zh</label>
+            <textarea class="form-control input-dark" id="mission_zh" rows="6"></textarea>
+        </div>
+        <div class="col-12 col-lg-6">
+            <label class="form-label fw-semibold" style="color: #e2e8f0;">mission_en</label>
+            <textarea class="form-control input-dark" id="mission_en" rows="6"></textarea>
+        </div>
+
+        <div class="col-12">
+            <div class="rounded-4 p-4 border" style="background: linear-gradient(165deg, #252b3d 0%, #1f2535 100%); border-color: #4a5568 !important;">
+                <h5 class="mb-2 fw-semibold" style="color: #e2e8f0;">核心优势 advantages（JSON 数组）</h5>
+                <p class="small text-muted mb-2">每项须含 <code>title_zh</code>、<code>title_en</code>、<code>body_zh</code>、<code>body_en</code>。格式校验失败将无法保存。</p>
+                <textarea class="form-control input-dark font-monospace small" id="advantages_json" rows="18" spellcheck="false"></textarea>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <label class="form-label fw-semibold" style="color: #e2e8f0;">vision_zh</label>
+            <textarea class="form-control input-dark" id="vision_zh" rows="8"></textarea>
+        </div>
+        <div class="col-12 col-lg-6">
+            <label class="form-label fw-semibold" style="color: #e2e8f0;">vision_en</label>
+            <textarea class="form-control input-dark" id="vision_en" rows="8"></textarea>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <label class="form-label fw-semibold" style="color: #e2e8f0;">收尾句 closing_lines_zh（每行一句）</label>
+            <textarea class="form-control input-dark font-monospace" id="closing_zh_text" rows="5"></textarea>
+        </div>
+        <div class="col-12 col-lg-6">
+            <label class="form-label fw-semibold" style="color: #e2e8f0;">closing_lines_en（one line per sentence）</label>
+            <textarea class="form-control input-dark font-monospace" id="closing_en_text" rows="5"></textarea>
+        </div>
+    </div>
+</div>
+
+<style>
+  .client-static-console .input-dark {
+    background-color: #1a202c !important;
+    border: 1px solid #4a5568 !important;
+    color: #e0e0e0 !important;
+  }
+  .client-static-console .input-dark:focus {
+    border-color: #63b3ed !important;
+    box-shadow: 0 0 0 0.15rem rgba(99, 179, 237, 0.25);
+  }
+</style>
+
+<script id="about-initial-data" type="application/json">{{ initial_json|safe }}</script>
+<script>
+(function () {
+  const root = document.getElementById('client-static-about-root');
+  const postUrl = root && root.dataset.postUrl ? root.dataset.postUrl : window.location.pathname;
+  const alertHost = document.getElementById('aboutAlertHost');
+
+  function showAlert(kind, msg) {
+    alertHost.innerHTML = '<div class="alert alert-' + kind + ' alert-dismissible fade show" role="alert">' +
+      msg + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+  }
+
+  function getCsrfToken() {
+    const input = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (input && input.value) return input.value;
+    const m = document.cookie.match(/csrftoken=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function paragraphsFromText(t) {
+    if (!t || !String(t).trim()) return [];
+    return String(t).split(/\n\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function linesFromText(t) {
+    if (!t || !String(t).trim()) return [];
+    return String(t).split(/\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  let data = {};
+  try {
+    data = JSON.parse(document.getElementById('about-initial-data').textContent || '{}');
+  } catch (e) { data = {}; }
+
+  function fillForm() {
+    document.getElementById('hero_tagline_zh').value = data.hero_tagline_zh || '';
+    document.getElementById('hero_tagline_en').value = data.hero_tagline_en || '';
+    document.getElementById('signature_zh').value = data.signature_zh || '';
+    document.getElementById('signature_en').value = data.signature_en || '';
+    document.getElementById('overview_zh_text').value = (Array.isArray(data.overview_paragraphs_zh) ? data.overview_paragraphs_zh : []).join('\n\n');
+    document.getElementById('overview_en_text').value = (Array.isArray(data.overview_paragraphs_en) ? data.overview_paragraphs_en : []).join('\n\n');
+    document.getElementById('mission_zh').value = data.mission_zh || '';
+    document.getElementById('mission_en').value = data.mission_en || '';
+    document.getElementById('vision_zh').value = data.vision_zh || '';
+    document.getElementById('vision_en').value = data.vision_en || '';
+    document.getElementById('closing_zh_text').value = (Array.isArray(data.closing_lines_zh) ? data.closing_lines_zh : []).join('\n');
+    document.getElementById('closing_en_text').value = (Array.isArray(data.closing_lines_en) ? data.closing_lines_en : []).join('\n');
+    try {
+      document.getElementById('advantages_json').value = JSON.stringify(Array.isArray(data.advantages) ? data.advantages : [], null, 2);
+    } catch (e) {
+      document.getElementById('advantages_json').value = '[]';
+    }
+  }
+
+  fillForm();
+
+  document.getElementById('btnSaveAbout').addEventListener('click', async function () {
+    let advantages;
+    try {
+      advantages = JSON.parse(document.getElementById('advantages_json').value || '[]');
+    } catch (e) {
+      showAlert('danger', '核心优势 JSON 格式错误：' + e.message);
+      return;
+    }
+    if (!Array.isArray(advantages)) {
+      showAlert('danger', 'advantages 必须是 JSON 数组');
+      return;
+    }
+
+    const payload = {
+      hero_tagline_zh: document.getElementById('hero_tagline_zh').value,
+      hero_tagline_en: document.getElementById('hero_tagline_en').value,
+      overview_paragraphs_zh: paragraphsFromText(document.getElementById('overview_zh_text').value),
+      overview_paragraphs_en: paragraphsFromText(document.getElementById('overview_en_text').value),
+      mission_zh: document.getElementById('mission_zh').value,
+      mission_en: document.getElementById('mission_en').value,
+      advantages: advantages,
+      vision_zh: document.getElementById('vision_zh').value,
+      vision_en: document.getElementById('vision_en').value,
+      closing_lines_zh: linesFromText(document.getElementById('closing_zh_text').value),
+      closing_lines_en: linesFromText(document.getElementById('closing_en_text').value),
+      signature_zh: document.getElementById('signature_zh').value,
+      signature_en: document.getElementById('signature_en').value
+    };
+
+    const token = getCsrfToken();
+    if (!token) {
+      showAlert('danger', '缺少 CSRF，请刷新页面后重试。');
+      return;
+    }
+
+    try {
+      const res = await fetch(postUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': token
+        },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showAlert('danger', (json && json.error) ? json.error : '保存失败');
+        return;
+      }
+      data = json.data || payload;
+      fillForm();
+      showAlert('success', '已保存。');
+    } catch (e) {
+      showAlert('danger', '网络错误：' + e.message);
+    }
+  });
+})();
+</script>
+{% endblock content %}

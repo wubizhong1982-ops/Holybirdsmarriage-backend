@@ -16,6 +16,9 @@
                         <i class="fas fa-clipboard-list me-1"></i>
                         {{ section.questionnaire.cn_name|default:section.questionnaire.name }}
                     </p>
+                    {% if is_meeting_questionnaire %}
+                        <p class="mb-0 mt-2 small text-info"><i class="fas fa-info-circle me-1"></i>会议问卷仅需填写中文题干与选项，无需英文版本。</p>
+                    {% endif %}
                 </div>
                 <div class="d-flex gap-2">
                     <a href="{% url 'home' %}" class="btn btn-outline-secondary">
@@ -55,11 +58,15 @@
                         <textarea class="form-control" id="prompt" rows="3" required style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;"></textarea>
                     </div>
 
+                    {% if not is_meeting_questionnaire %}
                     <!-- 问题内容（英文） -->
                     <div class="mb-3">
                         <label class="form-label">问题内容（英文） *</label>
                         <textarea class="form-control" id="promptEn" rows="3" required style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;"></textarea>
                     </div>
+                    {% else %}
+                    <textarea class="form-control d-none" id="promptEn" rows="1"></textarea>
+                    {% endif %}
 
                     <!-- 问题图片（选填） -->
                     <div class="mb-3 p-3 rounded" style="background-color: #1a202c; border: 1px solid #4a5568;">
@@ -100,12 +107,16 @@
                         <input type="text" class="form-control" id="placeholder" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
                     </div>
 
+                    {% if not is_meeting_questionnaire %}
                     <!-- 占位符（英文） -->
                     <div class="mb-3">
                         <label class="form-label">占位符提示（英文）</label>
                         <input type="text" class="form-control" id="placeholderEn" style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
                         <small class="form-text" style="color: #a0aec0;">如果填写了占位符提示（中文），则此项必填</small>
                     </div>
+                    {% else %}
+                    <input type="hidden" id="placeholderEn" value="">
+                    {% endif %}
 
                     <!-- 选项配置（当类型为选择题时显示） -->
                     <div class="mb-3" id="optionsConfig" style="display: none;">
@@ -186,6 +197,7 @@
 const sectionId = '{{ section.id }}';
 const apiUrl = '/api/business/questions/';
 const uploadImageUrl = '/api/business/questionnaire-image/upload/';
+const isMeetingQuestionnaire = {% if is_meeting_questionnaire %}true{% else %}false{% endif %};
 // 从模板标签获取 CSRF token
 const csrfToken = '{{ csrf_token }}';
 
@@ -304,7 +316,34 @@ function addOption() {
     optionDiv.className = 'mb-3 p-3 rounded' + (optionCount % 2 === 0 ? '' : '');
     optionDiv.style.backgroundColor = '#1a202c';
     optionDiv.style.border = '1px solid #4a5568';
-    optionDiv.innerHTML = `
+    if (isMeetingQuestionnaire) {
+        optionDiv.innerHTML = `
+        <div class="row align-items-center option-row">
+            <div class="col-md-8">
+                <label class="form-label small mb-1">选项内容 *</label>
+                <input type="text" class="form-control option-input-zh" placeholder="选项内容"
+                       style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                <input type="hidden" class="option-input-en" value="">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">选项图片</label>
+                <input type="hidden" class="option-image-id" value="">
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-primary option-upload-btn" onclick="uploadOptionImage(this)">
+                        <i class="fas fa-upload"></i>
+                    </button>
+                    <div class="option-image-preview" style="display: none;"><img class="option-image-img" src="" alt="" style="height: 80px; max-width: 120px; object-fit: contain;"></div>
+                </div>
+            </div>
+            <div class="col-md-1">
+                <button type="button" class="btn btn-outline-danger btn-sm mt-4" onclick="removeOption(this)">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+    `;
+    } else {
+        optionDiv.innerHTML = `
         <div class="row align-items-center option-row">
             <div class="col-md-4">
                 <label class="form-label small mb-1">选项内容（中文） *</label>
@@ -333,6 +372,7 @@ function addOption() {
             </div>
         </div>
     `;
+    }
     container.appendChild(optionDiv);
 }
 
@@ -360,9 +400,11 @@ async function saveQuestion() {
     const questionId = document.getElementById('questionId').value;
     // 验证必填字段
     const prompt = document.getElementById('prompt').value.trim();
-    const promptEn = document.getElementById('promptEn').value.trim();
+    const promptEnEl = document.getElementById('promptEn');
+    const promptEn = promptEnEl ? promptEnEl.value.trim() : '';
     const placeholder = document.getElementById('placeholder').value.trim();
-    const placeholderEn = document.getElementById('placeholderEn').value.trim();
+    const placeholderEnEl = document.getElementById('placeholderEn');
+    const placeholderEn = placeholderEnEl ? placeholderEnEl.value.trim() : '';
     
     // #region agent log
     fetch('http://127.0.0.1:7242/ingest/20eeca2c-af2c-4b1d-9c2c-9cae1f076bef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'questions_management.html:saveQuestion:fields',message:'Form fields collected',data:{questionId:questionId,prompt:prompt,promptEn:promptEn,placeholder:placeholder,placeholderEn:placeholderEn},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
@@ -372,13 +414,13 @@ async function saveQuestion() {
         alert('请填写问题内容（中文）');
         return;
     }
-    if (!promptEn) {
+    if (!isMeetingQuestionnaire && !promptEn) {
         alert('请填写问题内容（英文）');
         return;
     }
     
-    // 如果填写了占位符中文，英文也必填
-    if (placeholder && !placeholderEn) {
+    // 如果填写了占位符中文，英文也必填（会议问卷不要求）
+    if (!isMeetingQuestionnaire && placeholder && !placeholderEn) {
         alert('如果填写了占位符提示（中文），则占位符提示（英文）也必填');
         return;
     }
@@ -394,11 +436,11 @@ async function saveQuestion() {
         section: sectionId,
         order_index: parseInt(document.getElementById('orderIndex').value),
         prompt: prompt,
-        prompt_en: promptEn,
+        prompt_en: isMeetingQuestionnaire ? '' : promptEn,
         question_type: questionType,
         is_required: document.getElementById('isRequired').checked,
         placeholder: placeholder || null,
-        placeholder_en: placeholderEn || null,
+        placeholder_en: isMeetingQuestionnaire ? (placeholder || null) : (placeholderEn || null),
         is_active: document.getElementById('isActive').checked,
         config: {}
     };
@@ -417,17 +459,20 @@ async function saveQuestion() {
             const enValue = optionEnInputs[i] ? optionEnInputs[i].value.trim() : '';
             const imageId = optionImageIdInputs[i] ? optionImageIdInputs[i].value.trim() : null;
             
-            if (zhValue && enValue) {
-                // 中英文都必须填写
+            if (isMeetingQuestionnaire) {
+                if (zhValue) {
+                    const opt = { label: zhValue, label_en: zhValue };
+                    if (imageId) opt.image_id = imageId;
+                    options.push(opt);
+                }
+            } else if (zhValue && enValue) {
                 const opt = { label: zhValue, label_en: enValue };
                 if (imageId) opt.image_id = imageId;
                 options.push(opt);
             } else if (zhValue || enValue) {
-                // 如果只填写了其中一个，提示错误
                 alert(`选项 ${i + 1}：中英文都必须填写`);
                 return;
             }
-            // 如果都为空，跳过该选项
         }
         
         if (options.length === 0) {
@@ -599,21 +644,21 @@ async function editQuestion(questionId) {
                     optionDiv.className = 'mb-3 p-3 rounded';
                     optionDiv.style.backgroundColor = '#1a202c';
                     optionDiv.style.border = '1px solid #4a5568';
-                    optionDiv.innerHTML = `
+                    const zhv = (zhValue || '').replace(/"/g, '&quot;');
+                    const env = (enValue || '').replace(/"/g, '&quot;');
+                    const imid = (imageId || '').replace(/"/g, '&quot;');
+                    if (isMeetingQuestionnaire) {
+                        optionDiv.innerHTML = `
                         <div class="row align-items-center option-row">
-                            <div class="col-md-4">
-                                <label class="form-label small mb-1">选项内容（中文） *</label>
-                                <input type="text" class="form-control option-input-zh" placeholder="选项内容" value="${(zhValue || '').replace(/"/g, '&quot;')}"
+                            <div class="col-md-8">
+                                <label class="form-label small mb-1">选项内容 *</label>
+                                <input type="text" class="form-control option-input-zh" placeholder="选项内容" value="${zhv}"
                                        style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label small mb-1">选项内容（英文） *</label>
-                                <input type="text" class="form-control option-input-en" placeholder="Option text" value="${(enValue || '').replace(/"/g, '&quot;')}" required
-                                       style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                                <input type="hidden" class="option-input-en" value="">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label small mb-1">选项图片</label>
-                                <input type="hidden" class="option-image-id" value="${(imageId || '').replace(/"/g, '&quot;')}">
+                                <input type="hidden" class="option-image-id" value="${imid}">
                                 <div class="d-flex align-items-center gap-1 flex-wrap">
                                     <button type="button" class="btn btn-sm btn-outline-primary option-upload-btn" onclick="uploadOptionImage(this)">
                                         <i class="fas fa-upload"></i>
@@ -628,6 +673,37 @@ async function editQuestion(questionId) {
                             </div>
                         </div>
                     `;
+                    } else {
+                        optionDiv.innerHTML = `
+                        <div class="row align-items-center option-row">
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">选项内容（中文） *</label>
+                                <input type="text" class="form-control option-input-zh" placeholder="选项内容" value="${zhv}"
+                                       style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">选项内容（英文） *</label>
+                                <input type="text" class="form-control option-input-en" placeholder="Option text" value="${env}" required
+                                       style="background-color: #1a202c; border: 1px solid #4a5568; color: #e0e0e0;">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1">选项图片</label>
+                                <input type="hidden" class="option-image-id" value="${imid}">
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary option-upload-btn" onclick="uploadOptionImage(this)">
+                                        <i class="fas fa-upload"></i>
+                                    </button>
+                                    <div class="option-image-preview" style="display: ${imageUrl ? 'block' : 'none'};"><img class="option-image-img" src="${imageUrl || ''}" alt="" style="height: 80px; max-width: 120px; object-fit: contain;"></div>
+                                </div>
+                            </div>
+                            <div class="col-md-1">
+                                <button type="button" class="btn btn-outline-danger btn-sm mt-4" onclick="removeOption(this)">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    }
                     container.appendChild(optionDiv);
                 });
             }

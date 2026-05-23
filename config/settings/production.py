@@ -115,6 +115,57 @@ SECURE_CONTENT_TYPE_NOSNIFF = env.bool(
     default=True,
 )
 
+# CORS
+# ------------------------------------------------------------------------------
+# 注意：CORS_ALLOW_CREDENTIALS=True 时不能使用 CORS_ALLOW_ALL_ORIGINS=True
+# （W3C 规范禁止 Access-Control-Allow-Origin: * 与 Access-Control-Allow-Credentials: true 共存），
+# 因此必须用 CORS_ALLOWED_ORIGINS / CORS_ALLOWED_ORIGIN_REGEXES 显式白名单。
+CORS_ALLOWED_ORIGINS = [
+    "https://holybirdsmarriage.onrender.com",
+]
+
+# 可通过环境变量 DJANGO_CORS_ALLOWED_ORIGINS 追加额外域名（逗号分隔）
+_extra_cors_origins = env.list("DJANGO_CORS_ALLOWED_ORIGINS", default=[])
+if _extra_cors_origins:
+    CORS_ALLOWED_ORIGINS = list({*CORS_ALLOWED_ORIGINS, *_extra_cors_origins})
+
+# 允许所有 onrender.com 子域（用于 Render 的预览部署等）
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.onrender\.com$",
+]
+
+CORS_ALLOW_CREDENTIALS = True
+
+CORS_ALLOW_METHODS = [
+    "DELETE",
+    "GET",
+    "OPTIONS",
+    "PATCH",
+    "POST",
+    "PUT",
+]
+
+CORS_ALLOW_HEADERS = [
+    "accept",
+    "accept-encoding",
+    "authorization",
+    "content-type",
+    "dnt",
+    "origin",
+    "user-agent",
+    "x-csrftoken",
+    "x-requested-with",
+]
+
+# Django 4+ 跨域 POST/PATCH/PUT 时必须把前端域名加入 CSRF 受信任来源
+CSRF_TRUSTED_ORIGINS = [
+    "https://holybirdsmarriage.onrender.com",
+    "https://holy-birds-backend.onrender.com",
+]
+_extra_csrf_origins = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
+if _extra_csrf_origins:
+    CSRF_TRUSTED_ORIGINS = list({*CSRF_TRUSTED_ORIGINS, *_extra_csrf_origins})
+
 # STATIC & MEDIA
 # ------------------------
 # 添加django-storages支持

@@ -82,4 +82,12 @@
         <span class="text-muted">-</span>
     {% endif %}
 </td>
+<td>
+    <a
+        class="btn btn-sm btn-outline-info"
+        href="{% url 'pages:client_notes_public' row.id %}"
+    >
+        <i class="fas fa-sticky-note me-1"></i>查看笔记
+    </a>
+</td>
 

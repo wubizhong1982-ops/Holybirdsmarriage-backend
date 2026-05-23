@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                    <h2 class="mb-1" style="color: #e0e0e0;">
+                        <i class="fas fa-book-open me-2"></i>客户笔记（只读）
+                    </h2>
+                    {% if client %}
+                    <p class="mb-0" style="color: #a0aec0;">
+                        {{ client.name }} · {{ client.id }}
+                    </p>
+                    {% endif %}
+                </div>
+                <a href="{% url 'pages:home' %}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-1"></i>返回客户列表
+                </a>
+            </div>
+        </div>
+    </div>
+
+    {% if notes %}
+    <div class="row g-3">
+        {% for note in notes %}
+        <div class="col-12">
+            <div class="card border-0 shadow-sm"
+                 style="background: linear-gradient(180deg, #2d3748 0%, #262f3f 100%); border: 1px solid #4a5568;">
+                <div class="card-body">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                        <div>
+                            <h5 class="mb-1" style="color: #f7fafc;">{{ note.title }}</h5>
+                            <small style="color: #a0aec0;">
+                                <i class="fas fa-user me-1"></i>用户ID: {{ note.user_id }}
+                                <span class="mx-2">|</span>
+                                <i class="fas fa-clock me-1"></i>{{ note.created_at|date:"Y-m-d H:i" }}
+                            </small>
+                        </div>
+                        {% if note.meeting_section_label %}
+                        <span class="badge rounded-pill bg-info text-dark px-3 py-2">
+                            <i class="fas fa-handshake me-1"></i>{{ note.meeting_section_label }}
+                        </span>
+                        {% endif %}
+                    </div>
+                    <div class="rounded-3 p-3"
+                         style="background-color: rgba(26, 32, 44, 0.85); border: 1px solid #4a5568;">
+                        <p class="mb-0" style="color: #e2e8f0; white-space: pre-wrap;">{{ note.content|default:"-" }}</p>
+                    </div>
+
+                    {% if note.meeting_answers_display %}
+                    <div class="mt-3 rounded-3 p-3"
+                         style="background-color: rgba(45, 55, 72, 0.7); border: 1px dashed #63b3ed;">
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-list-check me-2" style="color: #63b3ed;"></i>
+                            <strong style="color: #bee3f8;">会议问卷答案</strong>
+                        </div>
+                        <div class="small">
+                            {% for ans in note.meeting_answers_display %}
+                            <div class="py-1" style="border-bottom: 1px solid rgba(160, 174, 192, 0.15);">
+                                <div style="color: #cbd5e0;">{{ ans.prompt }}</div>
+                                <div style="color: #e2e8f0;"><span class="text-info me-1">答：</span>{{ ans.value_text }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                    {% if note.tags %}
+                    <div class="mt-3">
+                        <small style="color: #a0aec0;">
+                            <i class="fas fa-tags me-1"></i>{{ note.tags }}
+                        </small>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="card border-0 shadow-sm"
+         style="background-color: #2d3748; border: 1px solid #4a5568;">
+        <div class="card-body py-5 text-center">
+            <i class="fas fa-sticky-note fa-3x mb-3" style="color: #718096;"></i>
+            <h5 style="color: #cbd5e0;">暂无笔记</h5>
+            <p class="mb-0" style="color: #a0aec0;">该客户当前还没有可展示的笔记。</p>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock content %}

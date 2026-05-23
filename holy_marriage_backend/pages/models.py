@@ -511,5 +511,5 @@ class StaticPage(Page):
         return self.title
 
 
-# 客户端静态内容（表由 SQL 创建，见 database/client_success_stories.sql）
+# 客户端静态内容（表由 SQL 创建，见 database/client_success_stories.sql、database/client_about_page.sql）
 from .client_static_models import ClientSuccessStoriesMeta, ClientSuccessStoryItem  # noqa: E402,F401

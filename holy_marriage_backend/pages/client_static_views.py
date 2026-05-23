@@ -6,6 +6,8 @@ import uuid
 from typing import Any
 
 from django.contrib.auth.mixins import LoginRequiredMixin
+from datetime import date
+
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -19,7 +21,12 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .client_static_models import ClientSuccessStoriesMeta, ClientSuccessStoryItem
+from .client_static_models import (
+    ClientAboutPage,
+    ClientLegalDocument,
+    ClientSuccessStoriesMeta,
+    ClientSuccessStoryItem,
+)
 
 
 def get_success_stories_payload() -> dict[str, Any]:
@@ -183,3 +190,308 @@ class ClientStaticSuccessStoriesEditView(LoginRequiredMixin, View):
             return JsonResponse({"success": False, "error": str(exc)}, status=500)
 
         return JsonResponse({"success": True, "data": get_success_stories_payload()})
+
+
+# -----------------------------------------------------------------------------
+# 关于我们 — GET /api/pages/about/
+# -----------------------------------------------------------------------------
+
+
+def _as_str_list(val: Any) -> list[str]:
+    if not isinstance(val, list):
+        return []
+    out: list[str] = []
+    for x in val:
+        if x is None:
+            out.append("")
+        else:
+            out.append(str(x))
+    return out
+
+
+def _normalize_advantages(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, str]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        out.append(
+            {
+                "title_zh": str(item.get("title_zh") or ""),
+                "title_en": str(item.get("title_en") or ""),
+                "body_zh": str(item.get("body_zh") or ""),
+                "body_en": str(item.get("body_en") or ""),
+            }
+        )
+    return out
+
+
+def get_about_payload() -> dict[str, Any]:
+    """与前端 AboutPagePayload / GET /api/pages/about/ 一致。"""
+    row = ClientAboutPage.objects.filter(id=1).first()
+    if row is None:
+        return {
+            "hero_tagline_zh": "",
+            "hero_tagline_en": "",
+            "overview_paragraphs_zh": [],
+            "overview_paragraphs_en": [],
+            "mission_zh": "",
+            "mission_en": "",
+            "advantages": [],
+            "vision_zh": "",
+            "vision_en": "",
+            "closing_lines_zh": [],
+            "closing_lines_en": [],
+            "signature_zh": "",
+            "signature_en": "",
+        }
+
+    adv_raw = row.advantages
+    advantages = _normalize_advantages(adv_raw) if adv_raw is not None else []
+
+    return {
+        "hero_tagline_zh": row.hero_tagline_zh or "",
+        "hero_tagline_en": row.hero_tagline_en or "",
+        "overview_paragraphs_zh": _as_str_list(row.overview_paragraphs_zh),
+        "overview_paragraphs_en": _as_str_list(row.overview_paragraphs_en),
+        "mission_zh": row.mission_zh or "",
+        "mission_en": row.mission_en or "",
+        "advantages": advantages,
+        "vision_zh": row.vision_zh or "",
+        "vision_en": row.vision_en or "",
+        "closing_lines_zh": _as_str_list(row.closing_lines_zh),
+        "closing_lines_en": _as_str_list(row.closing_lines_en),
+        "signature_zh": row.signature_zh or "",
+        "signature_en": row.signature_en or "",
+    }
+
+
+class AboutPublicAPIView(APIView):
+    """GET /api/pages/about/ — 无需登录"""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(get_about_payload())
+
+
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class ClientStaticAboutEditView(LoginRequiredMixin, View):
+    """关于我们编辑页（GET 表单 + POST JSON 保存）"""
+
+    def get(self, request):
+        try:
+            initial = get_about_payload()
+        except Exception:
+            initial = {
+                "hero_tagline_zh": "",
+                "hero_tagline_en": "",
+                "overview_paragraphs_zh": [],
+                "overview_paragraphs_en": [],
+                "mission_zh": "",
+                "mission_en": "",
+                "advantages": [],
+                "vision_zh": "",
+                "vision_en": "",
+                "closing_lines_zh": [],
+                "closing_lines_en": [],
+                "signature_zh": "",
+                "signature_en": "",
+            }
+        return render(
+            request,
+            "pages/client_static_about.html",
+            {"initial_json": json.dumps(initial, ensure_ascii=False)},
+        )
+
+    def post(self, request):
+        try:
+            body = json.loads(request.body.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"success": False, "error": "无效 JSON"}, status=400)
+
+        if not isinstance(body, dict):
+            return JsonResponse({"success": False, "error": "请求体须为 JSON 对象"}, status=400)
+
+        now = timezone.now()
+
+        overview_zh = body.get("overview_paragraphs_zh")
+        overview_en = body.get("overview_paragraphs_en")
+        closing_zh = body.get("closing_lines_zh")
+        closing_en = body.get("closing_lines_en")
+
+        fields = {
+            "hero_tagline_zh": str(body.get("hero_tagline_zh") or ""),
+            "hero_tagline_en": str(body.get("hero_tagline_en") or ""),
+            "overview_paragraphs_zh": (
+                _as_str_list(overview_zh)
+                if isinstance(overview_zh, list)
+                else []
+            ),
+            "overview_paragraphs_en": (
+                _as_str_list(overview_en)
+                if isinstance(overview_en, list)
+                else []
+            ),
+            "mission_zh": str(body.get("mission_zh") or ""),
+            "mission_en": str(body.get("mission_en") or ""),
+            "advantages": _normalize_advantages(body.get("advantages")),
+            "vision_zh": str(body.get("vision_zh") or ""),
+            "vision_en": str(body.get("vision_en") or ""),
+            "closing_lines_zh": (
+                _as_str_list(closing_zh) if isinstance(closing_zh, list) else []
+            ),
+            "closing_lines_en": (
+                _as_str_list(closing_en) if isinstance(closing_en, list) else []
+            ),
+            "signature_zh": str(body.get("signature_zh") or ""),
+            "signature_en": str(body.get("signature_en") or ""),
+            "updated_at": now,
+        }
+
+        try:
+            with transaction.atomic():
+                ClientAboutPage.objects.update_or_create(id=1, defaults=fields)
+        except Exception as exc:
+            return JsonResponse({"success": False, "error": str(exc)}, status=500)
+
+        return JsonResponse({"success": True, "data": get_about_payload()})
+
+
+# -----------------------------------------------------------------------------
+# 用户协议与隐私政策 — GET /api/pages/legal/
+# -----------------------------------------------------------------------------
+
+
+def _format_optional_date(d: date | None) -> str | None:
+    if d is None:
+        return None
+    return d.isoformat()
+
+
+def _legal_doc_payload(
+    row: ClientLegalDocument | None,
+    *,
+    include_last_updated: bool,
+) -> dict[str, Any]:
+    if row is None:
+        base: dict[str, Any] = {
+            "title_zh": "",
+            "title_en": "",
+            "body_zh": "",
+            "body_en": "",
+            "effective_date": None,
+        }
+        if include_last_updated:
+            base["last_updated_date"] = None
+        return base
+    out: dict[str, Any] = {
+        "title_zh": row.title_zh or "",
+        "title_en": row.title_en or "",
+        "body_zh": row.body_zh or "",
+        "body_en": row.body_en or "",
+        "effective_date": _format_optional_date(row.effective_date),
+    }
+    if include_last_updated:
+        out["last_updated_date"] = _format_optional_date(row.last_updated_date)
+    return out
+
+
+def get_legal_payload() -> dict[str, Any]:
+    """与前端 RegisterLegalModal / GET /api/pages/legal/ 一致。"""
+    ua = ClientLegalDocument.objects.filter(id=1).first()
+    pp = ClientLegalDocument.objects.filter(id=2).first()
+    return {
+        "userAgreement": _legal_doc_payload(ua, include_last_updated=False),
+        "privacyPolicy": _legal_doc_payload(pp, include_last_updated=True),
+    }
+
+
+def _parse_optional_date(val: Any) -> date | None:
+    if val is None or val == "":
+        return None
+    if isinstance(val, date):
+        return val
+    s = str(val).strip()
+    if not s:
+        return None
+    try:
+        return date.fromisoformat(s[:10])
+    except ValueError:
+        return None
+
+
+class LegalPublicAPIView(APIView):
+    """GET /api/pages/legal/ — 无需登录；一次返回用户协议与隐私政策全文"""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(get_legal_payload())
+
+
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class ClientStaticLegalEditView(LoginRequiredMixin, View):
+    """用户协议与隐私政策编辑页（GET 表单 + POST JSON 保存）"""
+
+    def get(self, request):
+        try:
+            initial = get_legal_payload()
+        except Exception:
+            initial = {
+                "userAgreement": _legal_doc_payload(None, include_last_updated=False),
+                "privacyPolicy": _legal_doc_payload(None, include_last_updated=True),
+            }
+        return render(
+            request,
+            "pages/client_static_legal.html",
+            {"initial_json": json.dumps(initial, ensure_ascii=False)},
+        )
+
+    def post(self, request):
+        try:
+            body = json.loads(request.body.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"success": False, "error": "无效 JSON"}, status=400)
+
+        if not isinstance(body, dict):
+            return JsonResponse({"success": False, "error": "请求体须为 JSON 对象"}, status=400)
+
+        ua_in = body.get("userAgreement")
+        pp_in = body.get("privacyPolicy")
+        if not isinstance(ua_in, dict):
+            return JsonResponse({"success": False, "error": "userAgreement 须为对象"}, status=400)
+        if not isinstance(pp_in, dict):
+            return JsonResponse({"success": False, "error": "privacyPolicy 须为对象"}, status=400)
+
+        now = timezone.now()
+
+        ua_fields = {
+            "title_zh": str(ua_in.get("title_zh") or ""),
+            "title_en": str(ua_in.get("title_en") or ""),
+            "body_zh": str(ua_in.get("body_zh") or ""),
+            "body_en": str(ua_in.get("body_en") or ""),
+            "effective_date": _parse_optional_date(ua_in.get("effective_date")),
+            "last_updated_date": None,
+            "updated_at": now,
+        }
+
+        pp_fields = {
+            "title_zh": str(pp_in.get("title_zh") or ""),
+            "title_en": str(pp_in.get("title_en") or ""),
+            "body_zh": str(pp_in.get("body_zh") or ""),
+            "body_en": str(pp_in.get("body_en") or ""),
+            "effective_date": _parse_optional_date(pp_in.get("effective_date")),
+            "last_updated_date": _parse_optional_date(pp_in.get("last_updated_date")),
+            "updated_at": now,
+        }
+
+        try:
+            with transaction.atomic():
+                ClientLegalDocument.objects.update_or_create(id=1, defaults=ua_fields)
+                ClientLegalDocument.objects.update_or_create(id=2, defaults=pp_fields)
+        except Exception as exc:
+            return JsonResponse({"success": False, "error": str(exc)}, status=500)
+
+        return JsonResponse({"success": True, "data": get_legal_payload()})

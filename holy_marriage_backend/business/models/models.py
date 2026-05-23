@@ -477,12 +477,52 @@ class Notes(models.Model):
     content = models.TextField(blank=True, null=True)
     tags = models.TextField(blank=True, null=True)  # This field type is a guess.
     is_deleted = models.BooleanField()
+    meeting_section = models.ForeignKey(
+        QuestionnaireSections,
+        models.DO_NOTHING,
+        blank=True,
+        null=True,
+        db_column='meeting_section_id',
+        related_name='notes_meeting_section',
+    )
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
 
     class Meta:
         managed = False
         db_table = 'notes'
+
+
+class NoteMeetingQuestionnaireAnswers(models.Model):
+    """员工在客户笔记中填写的会议问卷答案（数据库表 note_meeting_questionnaire_answers）"""
+
+    id = models.UUIDField(primary_key=True)
+    note = models.ForeignKey(
+        Notes,
+        models.DO_NOTHING,
+        db_column='note_id',
+        related_name='meeting_questionnaire_answers',
+    )
+    questionnaire = models.ForeignKey(Questionnaires, models.DO_NOTHING)
+    section = models.ForeignKey(QuestionnaireSections, models.DO_NOTHING)
+    question = models.ForeignKey(Questions, models.DO_NOTHING)
+    answer_type = models.CharField(
+        max_length=50,
+        choices=QUESTION_TYPE_CHOICES,
+        db_column='answer_type',
+    )
+    text_value = models.TextField(blank=True, null=True)
+    num_value = models.DecimalField(max_digits=14, decimal_places=4, blank=True, null=True)
+    range_min = models.DecimalField(max_digits=14, decimal_places=4, blank=True, null=True)
+    range_max = models.DecimalField(max_digits=14, decimal_places=4, blank=True, null=True)
+    json_value = models.JSONField(blank=True, null=True)
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'note_meeting_questionnaire_answers'
+        unique_together = (('note', 'question'),)
 
 
 class ClientToken(models.Model):

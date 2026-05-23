@@ -8,7 +8,7 @@ from django.http import Http404, JsonResponse, HttpResponse
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.mail import send_mail, EmailMultiAlternatives
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Q, Max
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill
 from openpyxl.utils import get_column_letter
@@ -31,6 +31,12 @@ from holy_marriage_backend.business.models import (
     Questionnaires, QuestionnaireSections, Questions, Clients, UserClients,
     ExpectationQuestionReference
 )
+from holy_marriage_backend.business.meeting_questionnaire_constants import MEETING_QUESTIONNAIRE_NAME
+from holy_marriage_backend.business.meeting_questionnaire_permissions import (
+    ensure_superuser_for_meeting_questionnaire,
+    ensure_superuser_for_meeting_question_by_id,
+    question_belongs_to_meeting_questionnaire,
+)
 from holy_marriage_backend.business.models.models import ClientProfiles
 
 
@@ -45,7 +51,9 @@ class HomeView(LoginRequiredMixin, TemplateView):
         # 获取所有活跃的注册问卷（排除期望问卷）
         questionnaires = Questionnaires.objects.filter(
             is_active=True
-        ).exclude(name='expectation_questionnaire').order_by('-updated_at')
+        ).exclude(name='expectation_questionnaire').exclude(
+            name=MEETING_QUESTIONNAIRE_NAME
+        ).order_by('-updated_at')
         
         questionnaire_data = []
         for questionnaire in questionnaires:
@@ -177,7 +185,23 @@ class HomeView(LoginRequiredMixin, TemplateView):
         context['expectation_section'] = expectation_section
         context['expectation_questions'] = expectation_questions
         context['has_expectation_questionnaire'] = expectation_questionnaire is not None
-        
+
+        meeting_questionnaire = Questionnaires.objects.filter(
+            name=MEETING_QUESTIONNAIRE_NAME,
+            is_active=True,
+        ).first()
+        meeting_sections = []
+        if meeting_questionnaire:
+            meeting_sections = list(
+                QuestionnaireSections.objects.filter(
+                    questionnaire_id=meeting_questionnaire.id,
+                    is_active=True,
+                ).order_by('order_index')
+            )
+        context['meeting_questionnaire'] = meeting_questionnaire
+        context['meeting_sections'] = meeting_sections
+        context['has_meeting_questionnaire'] = meeting_questionnaire is not None
+
         # 获取筛选参数
         membership_level = self.request.GET.get('membership_level')
         country = self.request.GET.get('country')
@@ -755,6 +779,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
             {'label': '城市', 'width': '120px'},
             {'label': '注册日期', 'width': '180px'},
             {'label': '负责人', 'width': '150px'},
+            {'label': '笔记', 'width': '120px'},
         ]
         
         # 统计数据
@@ -1047,7 +1072,19 @@ class ActivitiesPageDetailView(DetailView):
 class QuestionsManagementView(LoginRequiredMixin, TemplateView):
     """问题管理页面视图"""
     template_name = "pages/questions_management.html"
-    
+
+    def dispatch(self, request, *args, **kwargs):
+        from django.core.exceptions import PermissionDenied
+
+        section_id = kwargs.get('section_id')
+        try:
+            sec = QuestionnaireSections.objects.select_related('questionnaire').get(id=section_id)
+            if sec.questionnaire.name == MEETING_QUESTIONNAIRE_NAME and not request.user.is_superuser:
+                raise PermissionDenied('客户会议问卷仅超级管理员可在后台编辑题目')
+        except QuestionnaireSections.DoesNotExist:
+            pass
+        return super().dispatch(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         
@@ -1058,6 +1095,9 @@ class QuestionsManagementView(LoginRequiredMixin, TemplateView):
             # 获取section
             section = QuestionnaireSections.objects.get(id=section_id)
             context['section'] = section
+            context['is_meeting_questionnaire'] = (
+                section.questionnaire.name == MEETING_QUESTIONNAIRE_NAME
+            )
             
             # 获取该section下的所有问题
             # 使用 values() 来避免查询不存在的字段
@@ -1095,6 +1135,7 @@ class QuestionsManagementView(LoginRequiredMixin, TemplateView):
         except QuestionnaireSections.DoesNotExist:
             context['section'] = None
             context['questions'] = []
+            context['is_meeting_questionnaire'] = False
             # 即使没有section，也提供columns配置以避免模板错误
             context['columns'] = [
                 {'label': '#', 'width': '50px'},
@@ -1107,6 +1148,94 @@ class QuestionsManagementView(LoginRequiredMixin, TemplateView):
             ]
         
         return context
+
+
+class MeetingQuestionnaireSectionCreateView(LoginRequiredMixin, View):
+    """超级管理员：为客户会议问卷新增章节模板。"""
+
+    def post(self, request, *args, **kwargs):
+        from django.shortcuts import redirect
+        from django.contrib import messages
+        from django.utils import timezone
+        from django.core.exceptions import PermissionDenied
+
+        if not request.user.is_superuser:
+            raise PermissionDenied('仅超级管理员可新增客户会议问卷章节')
+
+        cn_name = (request.POST.get('cn_name') or '').strip()
+        name_en = (request.POST.get('name_en') or '').strip()
+        if not cn_name:
+            messages.error(request, '请填写章节中文名称')
+            return redirect('pages:home')
+
+        qn = Questionnaires.objects.filter(name=MEETING_QUESTIONNAIRE_NAME).first()
+        if not qn:
+            messages.error(
+                request,
+                '客户会议问卷记录不存在，请执行 database/meeting_questionnaire.sql 或先在库中创建该问卷。',
+            )
+            return redirect('pages:home')
+
+        max_order = (
+            QuestionnaireSections.objects.filter(questionnaire_id=qn.id).aggregate(
+                m=Max('order_index')
+            )['m']
+            or 0
+        )
+
+        key = f'meeting_tpl_{uuid.uuid4().hex}'
+        tries = 0
+        while QuestionnaireSections.objects.filter(questionnaire_id=qn.id, key=key).exists():
+            key = f'meeting_tpl_{uuid.uuid4().hex}'
+            tries += 1
+            if tries > 10:
+                messages.error(request, '生成章节 key 失败，请重试')
+                return redirect('pages:home')
+
+        now = timezone.now()
+        try:
+            QuestionnaireSections.objects.create(
+                id=uuid.uuid4(),
+                questionnaire=qn,
+                key=key,
+                name=name_en or cn_name,
+                cn_name=cn_name,
+                order_index=max_order + 1,
+                is_active=True,
+                created_at=now,
+                updated_at=now,
+            )
+            messages.success(request, '新的会议模板章节已创建，可点击进入维护题目。')
+        except Exception as e:
+            logger = logging.getLogger(__name__)
+            logger.exception('创建会议问卷章节失败: %s', e)
+            messages.error(request, f'创建失败: {e}')
+
+        return redirect('pages:home')
+
+
+class MeetingQuestionnaireSectionDeleteView(LoginRequiredMixin, View):
+    """超级管理员：停用客户会议问卷章节（软删除，不做物理删除）。"""
+
+    def post(self, request, section_id, *args, **kwargs):
+        from django.shortcuts import redirect, get_object_or_404
+        from django.contrib import messages
+        from django.utils import timezone
+        from django.core.exceptions import PermissionDenied
+
+        if not request.user.is_superuser:
+            raise PermissionDenied('仅超级管理员可删除客户会议问卷章节')
+
+        sec = get_object_or_404(QuestionnaireSections, id=section_id)
+        if sec.questionnaire.name != MEETING_QUESTIONNAIRE_NAME:
+            messages.error(request, '该章节不属于客户会议问卷')
+            return redirect('pages:home')
+
+        sec.is_active = False
+        sec.updated_at = timezone.now()
+        sec.save(update_fields=['is_active', 'updated_at'])
+        messages.success(request, '该章节模板已停用，客户笔记下拉中不再显示；历史笔记数据仍保留。')
+        return redirect('pages:home')
 
 
 class QuestionAPIView(LoginRequiredMixin, View):
@@ -1265,8 +1394,13 @@ class QuestionAPIView(LoginRequiredMixin, View):
             except: pass
             # #endregion
             
-            # 验证必需字段
-            required_fields = ['questionnaire', 'section', 'prompt', 'prompt_en', 'question_type', 'order_index']
+            qn_row = Questionnaires.objects.filter(id=data.get('questionnaire')).values('name').first()
+            is_meeting_q = bool(qn_row and qn_row['name'] == MEETING_QUESTIONNAIRE_NAME)
+
+            # 验证必需字段（客户会议问卷不要求英文题干）
+            required_fields = ['questionnaire', 'section', 'prompt', 'question_type', 'order_index']
+            if not is_meeting_q:
+                required_fields.insert(3, 'prompt_en')
             for field in required_fields:
                 if field not in data:
                     # #region agent log
@@ -1301,7 +1435,11 @@ class QuestionAPIView(LoginRequiredMixin, View):
                     except: pass
                     # #endregion
                     return JsonResponse({'error': f'字段 {field} 不能为空'}, status=400)
-            
+
+            resp = ensure_superuser_for_meeting_questionnaire(request, data.get('questionnaire'))
+            if resp:
+                return resp
+
             # 验证配置数据
             question_type = data.get('question_type')
             config = data.get('config', {}) or {}
@@ -1443,19 +1581,28 @@ class QuestionAPIView(LoginRequiredMixin, View):
                     # #endregion
                     return JsonResponse({'error': f'最小值和最大值必须是有效整数: {str(e)}'}, status=400)
             elif question_type in ['single_choice', 'multi_choice']:
-                # 验证选项配置
+                # 验证选项配置（会议问卷仅需中文选项，英文存库时复制中文）
                 if not isinstance(config, dict) or not config.get('options') or len(config['options']) == 0:
                     return JsonResponse({'error': '选择题必须至少提供一个选项'}, status=400)
-                # 验证每个选项都有中英文
+                new_options = []
                 for idx, option in enumerate(config['options']):
                     if isinstance(option, dict):
-                        if not option.get('label') or not option.get('label_en'):
+                        if not option.get('label'):
+                            return JsonResponse({'error': f'选项 {idx + 1}：请填写选项文字'}, status=400)
+                        opt = dict(option)
+                        if is_meeting_q:
+                            if not (opt.get('label_en') or '').strip():
+                                opt['label_en'] = opt['label']
+                        elif not opt.get('label_en'):
                             return JsonResponse({'error': f'选项 {idx + 1}：中英文都必须填写'}, status=400)
+                        new_options.append(opt)
                     else:
-                        return JsonResponse({'error': f'选项 {idx + 1}：必须包含中英文'}, status=400)
+                        return JsonResponse({'error': f'选项 {idx + 1}：格式无效'}, status=400)
+                config = dict(config)
+                config['options'] = new_options
             
-            # 验证占位符（如果填写了中文，英文也必填）
-            if data.get('placeholder') and not data.get('placeholder_en'):
+            # 验证占位符（如果填写了中文，英文也必填）——会议问卷不要求英文占位符
+            if not is_meeting_q and data.get('placeholder') and not data.get('placeholder_en'):
                 return JsonResponse({'error': '如果填写了占位符提示（中文），则占位符提示（英文）也必填'}, status=400)
             
             # 使用 raw SQL 创建问题，避免查询不存在的字段
@@ -1463,9 +1610,11 @@ class QuestionAPIView(LoginRequiredMixin, View):
             import uuid as uuid_module
             
             question_id = uuid_module.uuid4()
-            prompt_en = data.get('prompt_en', '')
+            prompt_en = (data.get('prompt_en') or '').strip()
             placeholder = data.get('placeholder')
             placeholder_en = data.get('placeholder_en')
+            if is_meeting_q and placeholder and not placeholder_en:
+                placeholder_en = placeholder
             
             with connection.cursor() as cursor:
                 # 检查字段是否存在，然后构建 SQL
@@ -1533,23 +1682,29 @@ class QuestionAPIView(LoginRequiredMixin, View):
     def put(self, request, question_id):
         """更新问题"""
         try:
-            # 使用 raw SQL 检查问题是否存在，避免查询不存在的字段
             from django.db import connection
-            
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT id FROM questions WHERE id = %s", [question_id])
-                if not cursor.fetchone():
-                    return JsonResponse({'error': '问题不存在'}, status=404)
-            
+
+            row_q = Questions.objects.select_related('questionnaire').filter(id=question_id).first()
+            if not row_q:
+                return JsonResponse({'error': '问题不存在'}, status=404)
+            is_meeting_q = row_q.questionnaire.name == MEETING_QUESTIONNAIRE_NAME
+
+            resp = ensure_superuser_for_meeting_question_by_id(request, question_id)
+            if resp:
+                return resp
+
             data = json.loads(request.body)
             
-            # 验证必填字段
-            if 'prompt_en' in data and not data.get('prompt_en'):
+            # 验证必填字段（会议问卷允许清空或不传英文题干）
+            if 'prompt_en' in data and not data.get('prompt_en') and not is_meeting_q:
                 return JsonResponse({'error': '问题内容（英文）不能为空'}, status=400)
             
             # 验证配置数据
-            question_type = data.get('question_type')
-            config = data.get('config', {}) or {}
+            question_type = data.get('question_type') or row_q.question_type
+            if 'config' in data:
+                config = data.get('config') or {}
+            else:
+                config = row_q.config if isinstance(row_q.config, dict) else {}
             if not isinstance(config, dict):
                 config = {}
             if data.get('prompt_image_id') is not None:
@@ -1570,17 +1725,30 @@ class QuestionAPIView(LoginRequiredMixin, View):
             elif question_type in ['single_choice', 'multi_choice']:
                 if not isinstance(config, dict) or not config.get('options') or len(config['options']) == 0:
                     return JsonResponse({'error': '选择题必须至少提供一个选项'}, status=400)
-                # 验证每个选项都有中英文
+                new_options = []
                 for idx, option in enumerate(config['options']):
                     if isinstance(option, dict):
-                        if not option.get('label') or not option.get('label_en'):
+                        if not option.get('label'):
+                            return JsonResponse({'error': f'选项 {idx + 1}：请填写选项文字'}, status=400)
+                        opt = dict(option)
+                        if is_meeting_q:
+                            if not (opt.get('label_en') or '').strip():
+                                opt['label_en'] = opt['label']
+                        elif not opt.get('label_en'):
                             return JsonResponse({'error': f'选项 {idx + 1}：中英文都必须填写'}, status=400)
+                        new_options.append(opt)
                     else:
-                        return JsonResponse({'error': f'选项 {idx + 1}：必须包含中英文'}, status=400)
+                        return JsonResponse({'error': f'选项 {idx + 1}：格式无效'}, status=400)
+                config = dict(config)
+                config['options'] = new_options
             
-            # 验证占位符（如果填写了中文，英文也必填）
-            if data.get('placeholder') and not data.get('placeholder_en'):
+            # 验证占位符（会议问卷不要求英文占位符）
+            if not is_meeting_q and data.get('placeholder') and not data.get('placeholder_en'):
                 return JsonResponse({'error': '如果填写了占位符提示（中文），则占位符提示（英文）也必填'}, status=400)
+
+            if is_meeting_q and data.get('placeholder') and not data.get('placeholder_en'):
+                data = dict(data)
+                data['placeholder_en'] = data['placeholder']
             
             # 使用 raw SQL 更新，避免查询不存在的字段
             with connection.cursor() as cursor:
@@ -1654,7 +1822,11 @@ class QuestionAPIView(LoginRequiredMixin, View):
                 cursor.execute("SELECT id FROM questions WHERE id = %s", [question_id])
                 if not cursor.fetchone():
                     return JsonResponse({'error': '问题不存在'}, status=404)
-            
+
+            resp = ensure_superuser_for_meeting_question_by_id(request, question_id)
+            if resp:
+                return resp
+
             # 检查答案记录
             answers_count = ClientAnswers.objects.filter(question_id=question_id).count()
             if answers_count > 0:
@@ -2569,6 +2741,9 @@ class ExpectationQuestionAPIView(LoginRequiredMixin, View):
                 referenced_question = Questions.objects.get(id=data['referenced_question_id'])
             except Questions.DoesNotExist:
                 return JsonResponse({'error': '引用的原问题不存在'}, status=404)
+
+            if question_belongs_to_meeting_questionnaire(referenced_question):
+                return JsonResponse({'error': '不可引用客户会议问卷中的题目'}, status=400)
             
             # 验证section是否存在
             try:
@@ -2642,6 +2817,9 @@ class ExpectationQuestionAPIView(LoginRequiredMixin, View):
                     new_question = Questions.objects.get(id=data['referenced_question_id'])
                 except Questions.DoesNotExist:
                     return JsonResponse({'error': '引用的原问题不存在'}, status=404)
+
+                if question_belongs_to_meeting_questionnaire(new_question):
+                    return JsonResponse({'error': '不可引用客户会议问卷中的题目'}, status=400)
                 
                 # 检查是否已经引用了这个问题（排除当前引用）
                 duplicate_ref = ExpectationQuestionReference.objects.filter(
@@ -3058,7 +3236,7 @@ class AvailableQuestionsAPIView(LoginRequiredMixin, View):
             # 获取所有注册问卷（排除期望问卷）
             registration_questionnaires = Questionnaires.objects.filter(
                 is_active=True
-            ).exclude(name='expectation_questionnaire')
+            ).exclude(name='expectation_questionnaire').exclude(name=MEETING_QUESTIONNAIRE_NAME)
             
             # 获取期望问卷的section ID（用于排除已引用的问题）
             expectation_section_id = request.GET.get('expectation_section_id')

@@ -390,8 +390,6 @@ class Command(BaseCommand):
         # 从数据库中随机选择一个客户作为"收件人"（仅用于展示，实际发送到测试邮箱）
         sample_client = Clients.objects.filter(email__isnull=False).exclude(email='').first()
         recipient_name = "测试用户"
-        if sample_client:
-            # 获取客户名称：优先使用 first_name + last_name，否则使用 email
         if sample_client and (sample_client.first_name or sample_client.last_name):
             recipient_name = f"{sample_client.first_name or ''} {sample_client.last_name or ''}".strip()
         elif sample_client:
@@ -418,10 +416,10 @@ class Command(BaseCommand):
             self.stdout.write('匹配客户列表:')
             for i, client in enumerate(matched_clients[:5], 1):
                 # 获取客户名称：优先使用 first_name + last_name，否则使用 email
-            if client.first_name or client.last_name:
-                client_name = f"{client.first_name or ''} {client.last_name or ''}".strip()
-            else:
-                client_name = client.email or '未命名'
+                if client.first_name or client.last_name:
+                    client_name = f"{client.first_name or ''} {client.last_name or ''}".strip()
+                else:
+                    client_name = client.email or '未命名'
                 self.stdout.write(f'  {i}. {client_name}')
             return
         

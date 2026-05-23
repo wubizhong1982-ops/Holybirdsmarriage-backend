@@ -309,6 +309,19 @@ class ClientSerializer(serializers.ModelSerializer):
             return None
 
 
+class ClientProfilePatchSerializer(serializers.Serializer):
+    """个人资料 PATCH：与注册一致，写入英文国家名、城市、邮编等"""
+
+    first_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    last_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    country = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    city = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    postal_code = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    gender = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    age = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=150)
+
+
 class ClientListSerializer(serializers.Serializer):
     """客户列表序列化器 - 用于列表展示，只包含必要字段"""
     id = serializers.UUIDField()
