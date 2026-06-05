@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>今日匹配推荐 / Today's Matches</title>
+</head>
+<body style="margin:0;padding:0;background:#f5f1ec;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif;color:#333;">
+  <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#f5f1ec;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="640" style="max-width:640px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(120,80,40,0.08);">
+
+          <!-- Header -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#8b2c1f,#c45a3a);padding:32px 32px 28px;text-align:center;">
+              <div style="text-align:center;margin-bottom:12px;">{% include "client/email/_logo_base64.html" %}</div>
+              <h1 style="margin:0;color:#fff;font-size:26px;font-weight:600;letter-spacing:1px;">
+                鹊桥联姻 Holy Birds Marriage
+              </h1>
+              <p style="margin:10px 0 0;color:#fff5ee;font-size:14px;opacity:0.92;">
+                今日匹配推荐 · Today's Perfect Matches
+              </p>
+            </td>
+          </tr>
+
+          <!-- Greeting -->
+          <tr>
+            <td style="padding:36px 36px 8px;">
+              <h2 style="margin:0 0 14px;font-size:20px;color:#3a1f15;font-weight:600;">
+                {{ recipient_name }}，您好！
+              </h2>
+              {% if matches %}
+              <p style="margin:0 0 10px;font-size:15px;line-height:1.7;color:#4a4a4a;">
+                根据您填写的期望条件，今天为您找到 <strong style="color:#8b2c1f;">{{ matches|length }}</strong> 位 100% 匹配的会员。
+              </p>
+              <p style="margin:0 0 24px;font-size:13px;line-height:1.7;color:#9a7a68;">
+                Based on your preferences, we've matched you with {{ matches|length }} member{{ matches|length|pluralize }} at 100% today.
+              </p>
+              {% else %}
+              <p style="margin:0 0 10px;font-size:15px;line-height:1.7;color:#4a4a4a;">
+                今天暂时还没有 100% 完美契合您条件的会员，明天我们会继续为您留意。
+              </p>
+              <p style="margin:0 0 24px;font-size:13px;line-height:1.7;color:#9a7a68;">
+                No 100% match today — we'll keep searching for you tomorrow.
+              </p>
+              {% endif %}
+            </td>
+          </tr>
+
+          {% if matches %}
+          <!-- Match cards: 2 columns via nested tables for max email-client compatibility -->
+          <tr>
+            <td style="padding:0 24px 16px;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+                {% for row in match_rows %}
+                <tr>
+                  {% for m in row %}
+                  <td valign="top" width="50%" style="padding:8px;">
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#fdf6f1;border:1px solid #f0e0d3;border-radius:14px;overflow:hidden;">
+                      <tr>
+                        <td align="center" style="padding:18px 12px 8px;">
+                          <img src="{{ m.avatar_url }}" alt="{{ m.display_name }}" width="120" height="120" style="display:block;width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(139,44,31,0.15);" />
+                        </td>
+                      </tr>
+                      <tr>
+                        <td align="center" style="padding:6px 14px 4px;">
+                          <p style="margin:0;font-size:16px;font-weight:600;color:#3a1f15;line-height:1.3;">
+                            {{ m.display_name }}
+                          </p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td align="center" style="padding:0 14px 14px;">
+                          <span style="display:inline-block;padding:3px 12px;background:#8b2c1f;color:#fff;font-size:11px;border-radius:999px;font-weight:600;letter-spacing:0.5px;">
+                            100% MATCH
+                          </span>
+                        </td>
+                      </tr>
+                      {% if m.detail_lines %}
+                      <tr>
+                        <td style="padding:0 18px 16px;">
+                          <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="font-size:13px;color:#5a4a40;line-height:1.6;">
+                            {% for line in m.detail_lines %}
+                            <tr>
+                              <td style="padding:2px 0;">{{ line }}</td>
+                            </tr>
+                            {% endfor %}
+                          </table>
+                        </td>
+                      </tr>
+                      {% endif %}
+                    </table>
+                  </td>
+                  {% endfor %}
+                  {% if row|length == 1 %}<td width="50%" style="padding:8px;">&nbsp;</td>{% endif %}
+                </tr>
+                {% endfor %}
+              </table>
+            </td>
+          </tr>
+
+          <!-- CTA -->
+          <tr>
+            <td align="center" style="padding:8px 36px 28px;">
+              <a href="{{ site_url }}"
+                 style="display:inline-block;padding:14px 44px;background:#8b2c1f;color:#ffffff;text-decoration:none;border-radius:999px;font-size:15px;font-weight:600;letter-spacing:0.5px;box-shadow:0 4px 12px rgba(139,44,31,0.3);">
+                登录查看完整资料 / View Profiles
+              </a>
+            </td>
+          </tr>
+          {% endif %}
+
+          <!-- Tip box -->
+          <tr>
+            <td style="padding:0 36px 28px;">
+              <div style="padding:16px;background:#fdf6f1;border-left:3px solid #c45a3a;border-radius:6px;">
+                <p style="margin:0 0 4px;font-size:13px;line-height:1.6;color:#5a3a2a;">
+                  💡 更新您的期望条件可以让匹配结果更精准。
+                </p>
+                <p style="margin:0;font-size:12px;line-height:1.6;color:#7a5a48;">
+                  Update your preferences anytime to refine future matches.
+                </p>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:0 36px 32px;border-top:1px solid #f0e6dc;">
+              <p style="margin:16px 0 4px;font-size:12px;color:#9a9a9a;line-height:1.5;">
+                您是 Holy Birds Marriage 的{% if membership_label %} {{ membership_label }} {% endif %}会员，因此每日收到此匹配推荐。
+              </p>
+              <p style="margin:0;font-size:12px;color:#9a9a9a;line-height:1.5;">
+                You're receiving this because you're a Holy Birds Marriage{% if membership_label %} {{ membership_label }}{% endif %} member.
+              </p>
+              <p style="margin:16px 0 0;font-size:11px;color:#b5b5b5;">
+                © Holy Birds Marriage. 本邮件由系统自动发送，请勿直接回复。
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

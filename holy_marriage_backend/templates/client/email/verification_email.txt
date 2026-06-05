@@ -1,0 +1,28 @@
+您好，{{ client_name }}！
+
+感谢您注册鹊桥联姻 (Holy Birds Marriage)。
+
+请点击以下链接完成邮箱验证：
+{{ verification_url }}
+
+链接将在 7 天后过期。如已过期，您可以在登录页面申请重新发送验证邮件。
+
+如果您没有注册鹊桥联姻账户，请忽略此邮件。
+
+---
+
+Hello {{ client_name }},
+
+Thank you for registering with Holy Birds Marriage.
+
+Please click the link below to verify your email address:
+{{ verification_url }}
+
+The link will expire in 7 days. If it has expired, you can request a new verification email from the login page.
+
+If you did not create an account, please ignore this email.
+
+---
+
+© Holy Birds Marriage. 本邮件由系统自动发送，请勿直接回复。
+This is an automated email; please do not reply.

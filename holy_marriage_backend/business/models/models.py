@@ -634,6 +634,8 @@ class ClientActivityPurchase(models.Model):
     )
     ticket_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
+    # 票务确认邮件已发送时间，用于幂等：避免用户刷新成功页或 webhook 重发邮件
+    ticket_email_sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

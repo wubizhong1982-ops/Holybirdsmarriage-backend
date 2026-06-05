@@ -7,6 +7,7 @@ import uuid
 
 from holy_marriage_backend.business.models import Clients, ClientProfiles, ClientToken, ClientVerificationToken
 from holy_marriage_backend.images.models import CustomImage
+from holy_marriage_backend.utils.email import send_email_async
 from wagtail.models import Collection
 
 
@@ -110,11 +111,14 @@ class ClientRegistrationSerializer(serializers.Serializer):
         return client
     
     def _send_verification_email(self, client):
-        """发送验证邮件"""
+        """发送验证邮件。
+
+        SMTP 实际投递通过 :func:`send_email_async` 放到后台线程，
+        并用 ``transaction.on_commit`` 确保事务提交后再触发，
+        避免阻塞注册接口、也避免事务回滚时邮件已发出。
+        """
         try:
-            from django.core.mail import send_mail
             from django.template.loader import render_to_string
-            from django.utils.html import strip_tags
             from holy_marriage_backend.business.models import ClientVerificationToken
             from django.utils import timezone
             from datetime import timedelta
@@ -181,17 +185,23 @@ class ClientRegistrationSerializer(serializers.Serializer):
             # 渲染邮件模板
             html_message = render_to_string('client/email/verification_email.html', context)
             plain_message = render_to_string('client/email/verification_email.txt', context)
-            
-            # 发送邮件
-            send_mail(
-                subject='请验证您的邮箱 - Holy Marriage',
-                message=plain_message,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[client.email],
-                html_message=html_message,
-                fail_silently=False,
+
+            recipient = client.email
+            subject = '请验证您的邮箱 - Holy Birds Marriage'
+            sender = settings.DEFAULT_FROM_EMAIL
+
+            # 注册流程仍在 @transaction.atomic 内：等事务提交后再触发后台线程发送，
+            # 这样事务回滚时不会出现"邮件已发但用户没建成"的问题。
+            transaction.on_commit(
+                lambda: send_email_async(
+                    subject=subject,
+                    recipient=recipient,
+                    body_text=plain_message,
+                    body_html=html_message,
+                    from_email=sender,
+                )
             )
-            
+
         except Exception as e:
             # 如果邮件发送失败，记录错误但不阻止注册
             import logging
@@ -246,13 +256,9 @@ class ClientLoginSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 'email': '邮箱或密码错误'
             })
-        
-        # 检查是否已验证（根据全局变量决定是否强制验证）
-        if getattr(settings, 'REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN', False) and not client.is_verified:
-            raise serializers.ValidationError({
-                'email': '账户尚未验证，请联系管理员'
-            })
-        
+
+        # 注意：邮箱验证检查在视图层处理，便于返回结构化 code 给前端
+        # （前端据此展示「重发验证邮件」入口）
         attrs['client'] = client
         return attrs
 

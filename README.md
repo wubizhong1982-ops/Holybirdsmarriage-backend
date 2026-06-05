@@ -1,8 +1,8 @@
-# 🎯 Holy Marriage Backend 项目运行笔记
+# 🎯 Holy Birds Marriage Backend 项目运行笔记
 
 ## 📋 项目概述
 
-**Holy Marriage Backend** 是一个基于 Django 的现代化 Web 后端项目，使用 Docker 容器化部署，包含完整的用户认证、API 接口、异步任务处理等功能。
+**Holy Birds Marriage Backend** 是一个基于 Django 的现代化 Web 后端项目，使用 Docker 容器化部署，包含完整的用户认证、API 接口、异步任务处理等功能。
 
 ### 🛠️ 技术栈
 - **后端框架**: Django 5.2.6

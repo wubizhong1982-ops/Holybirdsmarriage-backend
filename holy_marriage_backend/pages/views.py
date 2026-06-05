@@ -38,6 +38,7 @@ from holy_marriage_backend.business.meeting_questionnaire_permissions import (
     question_belongs_to_meeting_questionnaire,
 )
 from holy_marriage_backend.business.models.models import ClientProfiles
+from holy_marriage_backend.utils.email import send_bulk_emails, send_email_async
 
 
 class HomeView(LoginRequiredMixin, TemplateView):
@@ -2319,59 +2320,31 @@ class SendEmailAPIView(LoginRequiredMixin, View):
             if not recipient_list:
                 return JsonResponse({'error': '没有找到符合条件的客户邮箱'}, status=400)
             
-            # 发送邮件
-            success_count = 0
-            failed_count = 0
-            failed_emails = []
-            
-            for recipient_email in recipient_list:
-                try:
-                    if is_html:
-                        # 发送HTML邮件
-                        # 从HTML中提取纯文本（简单处理）
-                        text_content = re.sub(r'<[^>]+>', '', content).strip()
-                        if not text_content:
-                            text_content = content
-                        
-                        msg = EmailMultiAlternatives(
-                            subject=subject,
-                            body=text_content,  # 纯文本版本（用于不支持HTML的客户端）
-                            from_email=settings.DEFAULT_FROM_EMAIL,
-                            to=[recipient_email],
-                        )
-                        msg.attach_alternative(content, "text/html")
-                        msg.send()
-                    else:
-                        # 发送纯文本邮件
-                        send_mail(
-                            subject=subject,
-                            message=content,
-                            from_email=settings.DEFAULT_FROM_EMAIL,
-                            recipient_list=[recipient_email],
-                            fail_silently=False,
-                        )
-                    success_count += 1
-                except Exception as e:
-                    logger = logging.getLogger(__name__)
-                    error_msg = str(e)
-                    logger.error(f'邮件发送失败 - 收件人: {recipient_email}, 错误: {error_msg}', exc_info=True)
-                    failed_count += 1
-                    failed_emails.append({
-                        'email': recipient_email,
-                        'error': error_msg
-                    })
-            
-            # 记录发送结果
-            logger = logging.getLogger(__name__)
-            logger.info(f'邮件发送完成 - 总数: {len(recipient_list)}, 成功: {success_count}, 失败: {failed_count}')
-            
+            # 准备正文（HTML 与对应的纯文本兜底）
+            if is_html:
+                body_html = content
+                text_content = re.sub(r'<[^>]+>', '', content).strip()
+                body_text = text_content or content
+            else:
+                body_html = None
+                body_text = content
+
+            # 复用 SMTP 连接 + 多批并发发送，显著优于一封一封串行
+            result = send_bulk_emails(
+                recipients=recipient_list,
+                subject=subject,
+                body_html=body_html,
+                body_text=body_text,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+            )
+
             return JsonResponse({
                 'success': True,
-                'message': f'邮件发送完成：成功 {success_count} 封，失败 {failed_count} 封',
-                'success_count': success_count,
-                'failed_count': failed_count,
-                'total_count': len(recipient_list),
-                'failed_emails': failed_emails[:20]  # 返回前20个失败的邮箱（增加显示数量）
+                'message': f'邮件发送完成：成功 {result.success_count} 封，失败 {result.failed_count} 封',
+                'success_count': result.success_count,
+                'failed_count': result.failed_count,
+                'total_count': result.total,
+                'failed_emails': result.failed_details[:20],
             })
             
         except json.JSONDecodeError:

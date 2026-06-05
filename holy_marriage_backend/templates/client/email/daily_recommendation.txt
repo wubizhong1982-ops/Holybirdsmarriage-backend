@@ -1,0 +1,28 @@
+{{ recipient_name }}，您好！
+
+{% if matches %}根据您填写的期望条件，今天为您找到 {{ matches|length }} 位 100% 匹配的会员：
+
+{% for m in matches %}{{ forloop.counter }}. {{ m.display_name }} — 100% 匹配{% if m.detail_text %}（{{ m.detail_text }}）{% endif %}
+{% endfor %}
+登录查看完整资料：{{ site_url }}
+{% else %}今天暂时还没有 100% 完美契合您条件的会员，明天我们会继续为您留意。
+{% endif %}
+提示：更新您的期望条件可以让匹配结果更精准。
+
+---
+
+Hello {{ recipient_name }},
+
+{% if matches %}Based on your preferences, we've matched you with {{ matches|length }} member{{ matches|length|pluralize }} at 100% today:
+
+{% for m in matches %}{{ forloop.counter }}. {{ m.display_name }} — 100% match{% if m.detail_text %} ({{ m.detail_text }}){% endif %}
+{% endfor %}
+View full profiles: {{ site_url }}
+{% else %}No 100% match today — we'll keep searching for you tomorrow.
+{% endif %}
+Tip: Update your preferences anytime to refine future matches.
+
+---
+
+© Holy Birds Marriage. 本邮件由系统自动发送，请勿直接回复。
+This is an automated email; please do not reply.

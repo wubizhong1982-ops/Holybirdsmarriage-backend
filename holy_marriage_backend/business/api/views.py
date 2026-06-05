@@ -187,29 +187,41 @@ def client_register(request):
 @permission_classes([AllowAny])
 def client_login(request):
     """客户登录API"""
+    from django.conf import settings as dj_settings
+
     serializer = ClientLoginSerializer(data=request.data)
-    
+
     if not serializer.is_valid():
         return Response({
             'success': False,
             'errors': serializer.errors
         }, status=status.HTTP_400_BAD_REQUEST)
-    
+
     client = serializer.validated_data['client']
-    
+
+    # 邮箱验证拦截：开关开启且未验证则拒绝登录
+    # 返回 code=EMAIL_NOT_VERIFIED 给前端，前端据此展示「重发验证邮件」按钮
+    if getattr(dj_settings, 'REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN', False) and not client.is_verified:
+        return Response({
+            'success': False,
+            'code': 'EMAIL_NOT_VERIFIED',
+            'email': client.email,
+            'message': '邮箱尚未验证，请先点击邮箱内的验证链接，或申请重新发送验证邮件',
+        }, status=status.HTTP_403_FORBIDDEN)
+
     # 创建新token（每次登录都创建新token，支持多设备登录）
     # 如果需要单设备登录，可以取消下面的注释来删除旧token
     # ClientToken.objects.filter(client=client).delete()
-    
+
     # 创建新token（key会在save时自动生成）
     token = ClientToken.objects.create(
         client=client,
         created_at=timezone.now(),
         expires_at=timezone.now() + timedelta(days=30)  # 30天过期
     )
-    
+
     client_serializer = ClientSerializer(client)
-    
+
     return Response({
         'success': True,
         'message': '登录成功',
@@ -379,49 +391,58 @@ def client_logout(request):
 @api_view(['GET', 'POST'])
 @permission_classes([AllowAny])
 def client_verify(request, token_key):
-    """客户邮箱验证API"""
+    """客户邮箱验证 API。
+
+    - GET：用户从邮件链接进入，验证完成后 **302 重定向到前端友好页**
+      （`{FRONTEND_URL}/verify-email?status=...`）。
+    - POST：返回标准 JSON，便于前端 / 第三方直接调用。
+    """
+    from django.conf import settings as dj_settings
+    from django.shortcuts import redirect
+    from urllib.parse import urlencode
+
+    def _result(status_key: str, http_status: int, message: str):
+        """根据请求方法返回重定向（GET）或 JSON（POST）。"""
+        if request.method == 'GET':
+            frontend = (getattr(dj_settings, 'FRONTEND_URL', '') or '').rstrip('/')
+            query = urlencode({'status': status_key})
+            target = f"{frontend}/verify-email?{query}" if frontend else f"/verify-email?{query}"
+            return redirect(target)
+        success = status_key in ('success', 'already')
+        return Response(
+            {'success': success, 'status': status_key, 'message': message},
+            status=http_status,
+        )
+
     try:
         verification_token = ClientVerificationToken.objects.get(key=token_key)
-        
-        # 检查token是否过期
-        if verification_token.expires_at < timezone.now():
-            return Response({
-                'success': False,
-                'error': '验证链接已过期，请重新注册或请求新的验证邮件'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # 验证客户
-        client = verification_token.client
-        
-        # 如果已经验证过，直接返回成功
-        if client.is_verified:
-            return Response({
-                'success': True,
-                'message': '您的邮箱已验证'
-            }, status=status.HTTP_200_OK)
-        
-        # 更新客户验证状态
-        from django.db import connection
-        with connection.cursor() as cursor:
-            cursor.execute("""
-                UPDATE clients 
-                SET is_verified = %s, updated_at = %s
-                WHERE id = %s
-            """, [True, timezone.now(), client.id])
-        
-        # 验证成功后删除验证Token（验证状态已保存在clients.is_verified中）
-        verification_token.delete()
-        
-        return Response({
-            'success': True,
-            'message': '邮箱验证成功！您现在可以登录了'
-        }, status=status.HTTP_200_OK)
-        
     except ClientVerificationToken.DoesNotExist:
-        return Response({
-            'success': False,
-            'error': '无效的验证链接'
-        }, status=status.HTTP_400_BAD_REQUEST)
+        return _result('invalid', status.HTTP_400_BAD_REQUEST, '无效的验证链接')
+
+    if verification_token.expires_at < timezone.now():
+        return _result('expired', status.HTTP_400_BAD_REQUEST, '验证链接已过期，请重新申请')
+
+    client = verification_token.client
+
+    if client.is_verified:
+        # 已经验证过，幂等处理（顺手清理残留 token）
+        verification_token.delete()
+        return _result('already', status.HTTP_200_OK, '您的邮箱已验证')
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE clients
+            SET is_verified = %s, updated_at = %s
+            WHERE id = %s
+            """,
+            [True, timezone.now(), client.id],
+        )
+
+    # 验证成功后删除 token（验证状态已保存在 clients.is_verified 中）
+    verification_token.delete()
+
+    return _result('success', status.HTTP_200_OK, '邮箱验证成功！您现在可以登录了')
 
 
 @api_view(['POST'])
@@ -525,22 +546,7 @@ def match_by_expectations(request):
 
     try:
         # 当前用户选中的期望条件（weight >= 1）
-        weights_qs = (
-            ClientExpectationCriteriaWeight.objects.filter(
-                client_id=client.id,
-                weight__gte=1,
-            )
-            .select_related('expectation_reference', 'expectation_reference__referenced_question', 'expectation_reference__config')
-        )
-        criteria_rows = []
-        for w in weights_qs:
-            ref = w.expectation_reference
-            q = getattr(ref, 'referenced_question', None)
-            if not q:
-                continue
-            qtype = getattr(q, 'question_type', None) or ''
-            config = getattr(ref, 'config', None)
-            criteria_rows.append((w.weight, w.expectation_value, qtype, config, q.id))
+        criteria_rows = _load_criteria_rows(client)
 
         # 候选用户：至少有一条当前答案，且排除自己
         client_ids_with_answers = ClientAnswers.objects.filter(
@@ -585,14 +591,7 @@ def match_by_expectations(request):
 
         question_ids = [row[4] for row in criteria_rows]
         candidate_ids = [c.id for c in candidates]
-        answers_qs = ClientAnswers.objects.filter(
-            client_id__in=candidate_ids,
-            question_id__in=question_ids,
-            is_current=True,
-        )
-        answers_by_client = {}
-        for a in answers_qs:
-            answers_by_client.setdefault(a.client_id, {})[a.question_id] = a
+        answers_by_client = _fetch_candidate_answers_map(candidate_ids, question_ids)
 
         scored = []
         for c in candidates:
@@ -1538,6 +1537,60 @@ def _single_criterion_match(expectation_value, question_type, candidate_answer, 
             return True
         return cand_v == str(exp_v).strip()
     return False
+
+
+def _load_criteria_rows(client):
+    """
+    加载客户的期望条件（weight >= 1）。
+
+    返回 list of (weight, expectation_value, question_type, config, question_id)。
+    若返回空列表，等价于「该客户未填写期望问卷」——可作为「跳过/视为无条件」的判断依据。
+
+    本函数与 :func:`_fetch_candidate_answers_map` 一起，构成 :func:`_compute_match_score`
+    所需的两份输入；视图层 :func:`match_by_expectations` 与定时任务（每日推荐邮件）
+    都通过这两个 helper 复用同一套数据装配逻辑，避免代码漂移。
+    """
+    weights_qs = (
+        ClientExpectationCriteriaWeight.objects.filter(
+            client_id=client.id,
+            weight__gte=1,
+        )
+        .select_related(
+            'expectation_reference',
+            'expectation_reference__referenced_question',
+            'expectation_reference__config',
+        )
+    )
+    rows = []
+    for w in weights_qs:
+        ref = w.expectation_reference
+        q = getattr(ref, 'referenced_question', None)
+        if not q:
+            continue
+        qtype = getattr(q, 'question_type', None) or ''
+        config = getattr(ref, 'config', None)
+        rows.append((w.weight, w.expectation_value, qtype, config, q.id))
+    return rows
+
+
+def _fetch_candidate_answers_map(candidate_ids, question_ids):
+    """
+    批量拉取候选人在指定问题上的当前答案。
+
+    返回 dict ``{client_id: {question_id: ClientAnswers}}``，供
+    :func:`_compute_match_score` 在循环里 O(1) 查询。
+    """
+    if not candidate_ids or not question_ids:
+        return {}
+    answers_qs = ClientAnswers.objects.filter(
+        client_id__in=candidate_ids,
+        question_id__in=question_ids,
+        is_current=True,
+    )
+    answers_by_client = {}
+    for a in answers_qs:
+        answers_by_client.setdefault(a.client_id, {})[a.question_id] = a
+    return answers_by_client
 
 
 def _compute_match_score(criteria_rows, candidate_answers_by_question):
@@ -2570,6 +2623,28 @@ def confirm_activity_payment(request):
 
     backend = getattr(settings, 'BACKEND_PUBLIC_URL', 'http://localhost:8000').rstrip('/')
     verify_url = f"{backend}/ticket/{purchase.ticket_token}/"
+
+    # 购票成功 → 异步给买家发一封确认邮件（含核验链接）。
+    # 用 UPDATE ... WHERE ticket_email_sent_at IS NULL 做原子幂等，
+    # 防止用户刷新成功页或 Stripe webhook 并发触发导致重复发送。
+    try:
+        from holy_marriage_backend.pages.models import ActivityPage
+        from .ticket_email import send_ticket_email
+
+        updated = ClientActivityPurchase.objects.filter(
+            pk=purchase.pk,
+            ticket_email_sent_at__isnull=True,
+        ).update(ticket_email_sent_at=timezone.now())
+        if updated:
+            try:
+                activity_page = ActivityPage.objects.live().public().get(
+                    activity_id=purchase.activity_id
+                )
+            except ActivityPage.DoesNotExist:
+                activity_page = None
+            send_ticket_email(purchase, activity_page)
+    except Exception:
+        logger.exception("发送购票确认邮件失败 purchase=%s", purchase.pk)
 
     return Response({
         'success': True,

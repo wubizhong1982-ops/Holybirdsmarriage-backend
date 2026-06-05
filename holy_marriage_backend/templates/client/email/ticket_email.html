@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>活动门票 / Your Ticket</title>
+</head>
+<body style="margin:0;padding:0;background:#f5f1ec;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif;color:#333;">
+  <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background:#f5f1ec;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="600" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(120,80,40,0.08);">
+
+          <!-- Header -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#8b2c1f,#c45a3a);padding:28px 32px 24px;text-align:center;">
+              <div style="text-align:center;margin-bottom:12px;">{% include "client/email/_logo_base64.html" %}</div>
+              <h1 style="margin:0;color:#fff;font-size:24px;font-weight:600;letter-spacing:1px;">
+                鹊桥联姻 Holy Birds Marriage
+              </h1>
+              <p style="margin:8px 0 0;color:#fff5ee;font-size:14px;opacity:0.9;">
+                购票成功 / Ticket Confirmed
+              </p>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:36px 36px 16px;">
+              <h2 style="margin:0 0 16px;font-size:20px;color:#3a1f15;font-weight:600;">
+                您好，{{ buyer_name }}！
+              </h2>
+              <p style="margin:0 0 12px;font-size:15px;line-height:1.7;color:#4a4a4a;">
+                您已成功购买活动门票，以下是您的购票凭证。
+              </p>
+              <p style="margin:0 0 24px;font-size:14px;line-height:1.7;color:#7a7a7a;">
+                Your ticket has been confirmed. Please find your purchase details below.
+              </p>
+
+              <!-- Activity info card -->
+              <div style="margin:0 0 28px;padding:20px 22px;background:#fdf6f1;border-radius:12px;border:1px solid #f0e0d3;">
+                <p style="margin:0 0 6px;font-size:18px;font-weight:600;color:#3a1f15;line-height:1.4;">
+                  {{ activity_title }}
+                </p>
+                {% if activity_title_en %}
+                <p style="margin:0 0 14px;font-size:14px;color:#7a5a48;line-height:1.4;font-style:italic;">
+                  {{ activity_title_en }}
+                </p>
+                {% endif %}
+
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="font-size:14px;color:#4a4a4a;">
+                  {% if activity_datetime %}
+                  <tr>
+                    <td style="padding:4px 0;width:88px;color:#9a7a68;">日期 / Date</td>
+                    <td style="padding:4px 0;">{{ activity_datetime }}</td>
+                  </tr>
+                  {% endif %}
+                  {% if activity_location %}
+                  <tr>
+                    <td style="padding:4px 0;color:#9a7a68;">地点 / Venue</td>
+                    <td style="padding:4px 0;">{{ activity_location }}</td>
+                  </tr>
+                  {% endif %}
+                  {% if amount_display %}
+                  <tr>
+                    <td style="padding:4px 0;color:#9a7a68;">金额 / Amount</td>
+                    <td style="padding:4px 0;">{{ amount_display }}</td>
+                  </tr>
+                  {% endif %}
+                </table>
+              </div>
+
+              <!-- CTA Button -->
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+                <tr>
+                  <td align="center" style="padding:0 0 20px;">
+                    <a href="{{ verify_url }}"
+                       style="display:inline-block;padding:14px 44px;background:#8b2c1f;color:#ffffff;text-decoration:none;border-radius:999px;font-size:15px;font-weight:600;letter-spacing:0.5px;box-shadow:0 4px 12px rgba(139,44,31,0.3);">
+                      查看我的票 / View My Ticket
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <div style="margin:0 0 20px;padding:16px;background:#fdf6f1;border-left:3px solid #c45a3a;border-radius:6px;">
+                <p style="margin:0 0 6px;font-size:13px;line-height:1.6;color:#5a3a2a;">
+                  📍 入场时请点击上方按钮打开页面，向工作人员出示该页面以核验入场。
+                </p>
+                <p style="margin:0;font-size:12px;line-height:1.6;color:#7a5a48;">
+                  At the entrance, please open the page above and show it to our staff for verification.
+                </p>
+              </div>
+
+              <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#9a9a9a;">
+                如果按钮无法点击，请复制以下链接到浏览器打开：
+              </p>
+              <p style="margin:0 0 16px;font-size:13px;line-height:1.6;word-break:break-all;">
+                <a href="{{ verify_url }}" style="color:#8b2c1f;text-decoration:underline;">{{ verify_url }}</a>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:0 36px 32px;border-top:1px solid #f0e6dc;">
+              <p style="margin:16px 0 4px;font-size:12px;color:#9a9a9a;line-height:1.5;">
+                此邮件为您的购票凭证，请妥善保存。如有疑问请联系客服。
+              </p>
+              <p style="margin:0;font-size:12px;color:#9a9a9a;line-height:1.5;">
+                Please keep this email as your proof of purchase. Contact us if you have any questions.
+              </p>
+              <p style="margin:16px 0 0;font-size:11px;color:#b5b5b5;">
+                © Holy Birds Marriage. 本邮件由系统自动发送，请勿直接回复。
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

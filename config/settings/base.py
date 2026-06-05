@@ -260,7 +260,9 @@ EMAIL_BACKEND = env(
     default="django.core.mail.backends.smtp.EmailBackend",
 )
 # https://docs.djangoproject.com/en/dev/ref/settings/#email-timeout
-EMAIL_TIMEOUT = 5
+# 5 秒在群发场景下过激进（一个慢节点就会让 SMTP 频繁超时），默认提到 30s，
+# 可通过 DJANGO_EMAIL_TIMEOUT 环境变量按需覆盖。
+EMAIL_TIMEOUT = env.int("DJANGO_EMAIL_TIMEOUT", default=30)
 
 # ADMIN
 # ------------------------------------------------------------------------------
@@ -317,8 +319,12 @@ ACCOUNT_EMAIL_VERIFICATION = env.str("DJANGO_ACCOUNT_EMAIL_VERIFICATION", "optio
 # 设置为 False 时，即使发送了验证邮件，也不强制验证即可注册
 REQUIRE_EMAIL_VERIFICATION_FOR_REGISTRATION = env.bool("REQUIRE_EMAIL_VERIFICATION_FOR_REGISTRATION", False)
 # 全局变量：是否要求邮箱验证才能登录
-# 设置为 False 时，即使邮箱未验证也可以正常登录
-REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN = env.bool("REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN", False)
+# 设置为 True 时，未验证邮箱的客户将无法登录
+REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN = env.bool("REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN", True)
+
+# 前端站点 URL：用于邮箱验证成功后将用户重定向回前端友好页
+# 本地默认 Vite 5173；生产请通过环境变量 FRONTEND_URL 覆盖
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 # https://docs.allauth.org/en/latest/account/configuration.html
 ACCOUNT_ADAPTER = "holy_marriage_backend.users.adapters.AccountAdapter"
 # https://docs.allauth.org/en/latest/account/forms.html
@@ -349,15 +355,15 @@ CORS_URLS_REGEX = r"^/api/.*$"
 # By Default swagger ui is available only to admin user(s). You can change permission classes to change that
 # See more configuration options at https://drf-spectacular.readthedocs.io/en/latest/settings.html#settings
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Holy Marriage Backend API",
-    "DESCRIPTION": "Documentation of API endpoints of Holy Marriage Backend",
+    "TITLE": "Holy Birds Marriage Backend API",
+    "DESCRIPTION": "Documentation of API endpoints of Holy Birds Marriage Backend",
     "VERSION": "1.0.0",
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "SCHEMA_PATH_PREFIX": "/api/",
 }
 # WAGTAIL CMS
 # ------------------------------------------------------------------------------
-WAGTAIL_SITE_NAME = "Holy Marriage CMS"
+WAGTAIL_SITE_NAME = "Holy Birds Marriage CMS"
 WAGTAILADMIN_BASE_URL = "https://holy-birds-backend.onrender.com"
 # Use custom user model for Wagtail
 WAGTAIL_USER_MODEL = "users.User"
